@@ -122,6 +122,11 @@ Pendiente: recorrido en navegador.
   *Hecho cuando:* tests con un servidor JWKS que falla al principio y con
   rotación de clave validan tokens en segundos.
 
+**Fase 3 verificada:** tests en verde; en el stack real, el worker detenido a mitad
+devolvió el trabajo y lo completó al arrancar, y dos pestañas recargando a la vez
+conservaron la sesión. Se corrigió además el 429 sin cabeceras CORS.
+Pendiente de decidir: el límite de 120 peticiones por minuto es bajo (RATE_LIMIT_RPM).
+
 ## Fase 4 — Plataforma
 
 - [ ] **4.1 CI de la aplicación** [15]
