@@ -8,8 +8,10 @@ async function requestNewAccessToken(): Promise<string | null> {
     method: "POST",
     credentials: "include",
   });
-  // An outage says nothing about the session: keep it and report the failure.
-  if (response.status >= 500) throw new ApiError(response.status, "Session refresh unavailable");
+  // An outage or a rate limit says nothing about the session: keep it and report the failure.
+  if (response.status >= 500 || response.status === 429) {
+    throw new ApiError(response.status, "Session refresh unavailable");
+  }
   if (!response.ok) return null;
   const data: unknown = await response.json();
   if (
