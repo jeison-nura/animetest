@@ -89,8 +89,8 @@ func BodyLimit(maxBytes int64, next http.Handler) http.Handler {
 }
 
 type RateLimiter struct {
-	mu       sync.Mutex
-	visitors map[string]*visitor
+	mu        sync.Mutex
+	visitors  map[string]*visitor
 	perSecond int // refill rate
 	burst     int // bucket capacity
 	now       func() time.Time
