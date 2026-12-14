@@ -16,3 +16,4 @@ services/auth/bin/
 # Docker
 deploy/*.env
 deploy/*.pem
+deploy/caddy-root.crt

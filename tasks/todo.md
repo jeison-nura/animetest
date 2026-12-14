@@ -12,26 +12,30 @@ falla. Cada fase termina en un PR con la CI en verde.
 
 ## Fase 1 — HTTPS en el borde
 
-- [ ] **1.1 Caddy delante del gateway, la web y MinIO**
+- [x] **1.1 Caddy delante del gateway, la web y MinIO**
   Servicio `edge` en compose con `app.`, `api.` y `media.`; HTTP→HTTPS, HSTS,
   CA interna en local y Let's Encrypt con `DOMAIN` y `ACME_EMAIL`. Solo `edge`
   publica puertos (80 y 443); el gateway deja de publicar el 8080.
   *Hecho cuando:* `curl` a `https://api.<dominio>/healthz` responde 200 con la
   CA local y `http://` redirige.
-- [ ] **1.2 La web servida en producción**
+- [x] **1.2 La web servida en producción**
   Imagen de la web (`pnpm build` + `next start`) detrás de `app.`, con
   `NEXT_PUBLIC_API_URL=https://api.<dominio>`.
   *Hecho cuando:* el recorrido en navegador pasa por HTTPS.
-- [ ] **1.3 IP real del cliente de punta a punta**
+- [x] **1.3 IP real del cliente de punta a punta**
   Gateway: `TRUSTED_PROXIES` con la red de Caddy, y cabecera propia con la IP
   resuelta que sobrescribe la del cliente. Auth: leer esa cabecera.
   *Hecho cuando:* tests demuestran que dos clientes detrás de Caddy tienen
   límites de login separados y que una cabecera falsa del cliente se ignora.
-- [ ] **1.4 Cookies y orígenes seguros**
+- [x] **1.4 Cookies y orígenes seguros**
   Perfil de producción sin `AUTH_INSECURE_LOCAL_COOKIES`, `WEB_ORIGIN` y CORS en
   `https://app.`, `STORAGE_PUBLIC_ENDPOINT` en `https://media.`.
   *Hecho cuando:* el login deja una cookie `__Host-` `Secure` y una URL firmada
   de subida funciona por `https://media.`.
+
+Ruling: el gateway sigue en `127.0.0.1:8080` (no público) para `pnpm dev`.
+Ruling: dominio local `mnglib.localhost`, para que `app.` y `api.` sean el mismo
+sitio y el navegador envíe la cookie `SameSite=Lax`.
 
 ## Fase 2 — Moderación
 

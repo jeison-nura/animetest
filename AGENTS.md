@@ -26,8 +26,9 @@ animetest/
 | Content + transcoder | Go + NATS worker | `backend/services/content/` |
 | Local infrastructure | PostgreSQL 17, NATS 2.11, MinIO (S3-compatible) | `backend/deploy/docker-compose.yml` |
 
-**Runtime ports.** Gateway `8080` (the only service exposed publicly). Internal
-services: auth `8081`, catalog `8082`, activity `8083`, content `8084`.
+**Runtime ports.** Caddy (`backend/deploy/Caddyfile`) is the only public
+listener, on `80`/`443`: `app.`, `api.` and `media.<DOMAIN>`. Gateway `8080` is
+bound to `127.0.0.1`. Internal services: auth `8081`, catalog `8082`, activity `8083`, content `8084`.
 Infrastructure: Postgres `5432`, NATS `4222` (monitor `8222`), MinIO `9000`
 (console `9001`).
 
@@ -200,7 +201,7 @@ done.
   `cargo fmt` and `cargo clippy -- -D warnings`.
 - The gateway is an edge proxy: keep its `internal/{authmw,config,middleware,proxy}`
   layout and do not force domain/app layers onto it.
-- Services never listen publicly; only the gateway is published. Do not add
+- Services never listen publicly; only the Caddy edge is published. Do not add
   `ports:` to internal services in `docker-compose.yml`.
 - Database migrations are additive. Do not edit an applied migration; add a new one.
 

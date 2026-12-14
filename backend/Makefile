@@ -1,3 +1,5 @@
+DOMAIN ?= mnglib.localhost
+
 .PHONY: up down logs tidy build gateway-auth smoke
 
 up:
@@ -21,17 +23,19 @@ build: tidy
 	cd services/content && go build ./...
 	cd services/activity && go build ./...
 
+# smoke trusts Caddy's local CA for its own calls only (*.localhost setups).
 smoke:
+	docker compose -f deploy/docker-compose.yml cp edge:/data/caddy/pki/authorities/local/root.crt deploy/caddy-root.crt
 	@echo "== health =="
-	curl -s http://localhost:8080/healthz
+	curl -s --cacert deploy/caddy-root.crt --ssl-revoke-best-effort https://api.$(DOMAIN)/healthz
 	@echo
 	@echo "== register =="
-	curl -s -X POST http://localhost:8080/auth/register \
+	curl -s --cacert deploy/caddy-root.crt --ssl-revoke-best-effort -X POST https://api.$(DOMAIN)/auth/register \
 		-H "Content-Type: application/json" \
 		-d '{"email":"senpai@mnglib.io","username":"AnimeSenpai","password":"secret123"}'
 	@echo
 	@echo "== login =="
-	curl -s -X POST http://localhost:8080/auth/login \
+	curl -s --cacert deploy/caddy-root.crt --ssl-revoke-best-effort -X POST https://api.$(DOMAIN)/auth/login \
 		-H "Content-Type: application/json" \
 		-d '{"email":"senpai@mnglib.io","password":"secret123"}'
 	@echo

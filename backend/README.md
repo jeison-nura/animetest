@@ -41,7 +41,7 @@ Si ya tenías el volumen `pgdata` con otra clave, cambia la clave en Postgres o 
 
 ```bash
 cd backend
-make up          # postgres + nats + minio + auth + catalog + activity + content + worker + gateway
+make up          # Caddy + web + gateway + servicios + postgres + nats + minio
 make smoke       # health, register y login de prueba
 make logs        # seguir logs
 make down        # detener todo
@@ -49,7 +49,26 @@ make down        # detener todo
 
 El primer build descarga dependencias (necesita red).
 
-Solo el gateway (`:8080`) escucha en la red. Postgres `:5432` y MinIO `:9000` (consola `:9001`, usuario `mnglib`) quedan en `127.0.0.1`; NATS no se publica.
+Solo Caddy (puertos `80` y `443`) escucha en la red. Gateway `:8080`, Postgres `:5432` y MinIO `:9000` (consola `:9001`, usuario `mnglib`) quedan en `127.0.0.1`; NATS no se publica.
+
+### HTTPS
+
+| Nombre | Qué sirve |
+|---|---|
+| `https://app.mnglib.localhost` | La web |
+| `https://api.mnglib.localhost` | La API (gateway) |
+| `https://media.mnglib.localhost` | Subidas y descargas con URL firmada |
+
+HTTP redirige a HTTPS. En local, Caddy firma los certificados con su propia CA. Para que el navegador no avise, instálala una vez (Windows, en PowerShell o cmd):
+
+```bash
+docker compose -f deploy/docker-compose.yml cp edge:/data/caddy/pki/authorities/local/root.crt deploy/caddy-root.crt
+certutil -user -addstore Root deploy\caddy-root.crt
+```
+
+En producción: `DOMAIN` con tu dominio (registros `app`, `api` y `media` apuntando al servidor), `ACME_EMAIL`, y puertos 80/443 abiertos; Caddy pide los certificados a Let's Encrypt. La URL de la API se compila dentro de la web, así que al cambiar `DOMAIN` hay que reconstruirla (`make up` lo hace).
+
+Para desarrollar la web con `pnpm dev`, descomenta en `deploy/.env` las tres líneas de HTTP local.
 
 ## Compilar en local (sin Docker)
 
@@ -130,6 +149,7 @@ Rutas protegidas requieren header `Authorization: Bearer <accessToken>`.
 - Access token: JWT RS256, 15 min. El gateway valida firma (JWKS desde auth, refresco cada 10 min) y expiración.
 - Refresh tokens: opacos (32 bytes aleatorios), guardados hasheados (SHA-256), rotación en cada uso; reuso detectado → se revocan todas las sesiones del usuario.
 - Media: buckets privados en MinIO/S3; solo URLs firmadas de corta vida.
+- HTTPS termina en Caddy (HSTS). El gateway solo confía en `X-Forwarded-For` desde la IP fija de Caddy y pasa la IP real a Auth en `X-Client-IP`.
 - CORS restringido al origen del frontend; rate limit por IP en el gateway (token bucket: ráfaga `RATE_LIMIT_BURST`=200, recarga `RATE_LIMIT_PER_SECOND`=10).
 - Login: 10 fallos por cuenta y dirección, 100 por cuenta, cada 15 minutos.
 - Subidas: máximo `MAX_UPLOAD_MB` (1024).

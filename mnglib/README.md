@@ -23,7 +23,8 @@ Abre `http://localhost:3000`.
 # Vacío → modo mock (datos de ejemplo, no requiere backend)
 NEXT_PUBLIC_API_URL=
 
-# Apuntando al gateway backend → API real
+# Apuntando al gateway backend → API real (con HTTPS: https://api.mnglib.localhost,
+# que compose ya compila en la imagen de la web)
 NEXT_PUBLIC_API_URL=http://localhost:8080
 ```
 

@@ -40,7 +40,7 @@ make up      # levanta postgres + nats + minio + todos los servicios + gateway
 make smoke   # health + register + login de prueba
 ```
 
-Gateway disponible en `http://localhost:8080`.
+Web en `https://app.mnglib.localhost` y API en `https://api.mnglib.localhost` (ver HTTPS en `backend/README.md`).
 
 ### Frontend
 
