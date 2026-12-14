@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"mnglib/auth/internal/domain"
 )
@@ -56,14 +57,15 @@ type registerRequest struct {
 
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if !decodeJSON(w, r, &req) {
 		writeError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
 		return
 	}
 
-	if req.Email == "" || req.Username == "" || len(req.Password) < 8 {
+	req.Email = strings.TrimSpace(req.Email)
+	if !validRegistration(req.Email, req.Username, req.Password) {
 		writeError(w, http.StatusUnprocessableEntity, "validation_failed",
-			"email, username and password (min 8 chars) are required")
+			"a valid email, a username of 3-24 letters, numbers or underscores and a password of 8-128 characters are required")
 		return
 	}
 
@@ -90,7 +92,7 @@ type loginRequest struct {
 
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	var req loginRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if !decodeJSON(w, r, &req) {
 		writeError(w, http.StatusBadRequest, "invalid_body", "malformed JSON body")
 		return
 	}
@@ -120,7 +122,7 @@ type refreshRequest struct {
 
 func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 	var req refreshRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.RefreshToken == "" {
+	if !decodeJSON(w, r, &req) || req.RefreshToken == "" {
 		writeError(w, http.StatusBadRequest, "invalid_body", "refreshToken is required")
 		return
 	}
@@ -147,7 +149,7 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	var req refreshRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.RefreshToken == "" {
+	if !decodeJSON(w, r, &req) || req.RefreshToken == "" {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

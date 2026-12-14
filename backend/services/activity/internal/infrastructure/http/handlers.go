@@ -85,9 +85,8 @@ func (h *Handler) UpsertList(w http.ResponseWriter, r *http.Request) {
 	userID := UserIDFrom(r.Context())
 
 	var req upsertListRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil ||
-		req.CatalogID <= 0 || req.Kind == "" || req.Status == "" {
-		writeError(w, http.StatusUnprocessableEntity, "catalogId, kind and status are required")
+	if !decodeJSON(w, r, &req) || !validListEntry(req) {
+		writeError(w, http.StatusUnprocessableEntity, "a positive catalogId, a kind (anime or manga) and a valid status are required")
 		return
 	}
 
@@ -110,8 +109,8 @@ func (h *Handler) UpsertProgress(w http.ResponseWriter, r *http.Request) {
 	userID := UserIDFrom(r.Context())
 
 	var req upsertProgressRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.CatalogID <= 0 {
-		writeError(w, http.StatusUnprocessableEntity, "catalogId is required")
+	if !decodeJSON(w, r, &req) || !validProgress(req) {
+		writeError(w, http.StatusUnprocessableEntity, "a positive catalogId and a progress from 0 to 100 are required")
 		return
 	}
 
@@ -194,7 +193,7 @@ func (h *Handler) Settings(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method == http.MethodPut {
 		var s domain.UserSettings
-		if err := json.NewDecoder(r.Body).Decode(&s); err != nil {
+		if !decodeJSON(w, r, &s) || !validSettings(s) {
 			writeError(w, http.StatusUnprocessableEntity, "invalid body")
 			return
 		}

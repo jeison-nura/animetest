@@ -78,7 +78,7 @@ Los 401 al recargar son esperados (el token solo vive en memoria y se renueva).
   *Hecho cuando:* tests demuestran que el intento N+1 devuelve 429 y que más
   de K verificaciones concurrentes esperan.
 
-- [ ] **2.4 Validación en el servidor** [11]
+- [x] **2.4 Validación en el servidor** [11]
   - Registro: formato de email y usuario (`^[a-zA-Z0-9_]{3,24}$`), contraseña
     de 8 a 128 caracteres.
   - Activity: `kind` y `status` contra la lista permitida → 422.

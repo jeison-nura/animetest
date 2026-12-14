@@ -44,6 +44,8 @@ func writeDomainError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusNotFound, errorBody("not_found", err.Error()))
 	case errors.Is(err, domain.ErrSourceNotReady):
 		writeJSON(w, http.StatusConflict, errorBody("not_ready", err.Error()))
+	case errors.Is(err, domain.ErrProviderExists):
+		writeJSON(w, http.StatusConflict, errorBody("duplicate_provider", err.Error()))
 	case errors.Is(err, domain.ErrDuplicateSource):
 		writeJSON(w, http.StatusConflict, errorBody("duplicate_source", err.Error()))
 	case errors.Is(err, domain.ErrInvalidUpload):
@@ -133,19 +135,9 @@ func (h *Handler) GetPages(w http.ResponseWriter, r *http.Request) {
 // POST /provider/sources — registro de fuentes (scan/external/internal)
 func (h *Handler) RegisterSource(w http.ResponseWriter, r *http.Request) {
 	var req app.RegisterSourceRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errorBody("invalid_body", "malformed JSON"))
-		return
-	}
-
-	if req.ProviderSlug == "" || req.EntryID <= 0 || req.Number <= 0 || req.Language == "" || req.Format == "" {
+	if !decodeJSON(w, r, &req) || !validSource(req) {
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody("validation_failed",
-			"providerSlug, entryId, number, language and format are required"))
-		return
-	}
-
-	if req.Format == domain.FormatLink && req.ExternalURL == "" {
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody("validation_failed", "externalUrl is required for link sources"))
+			"providerSlug, entryId, kind, number, language and format are required; externalUrl must be https"))
 		return
 	}
 
@@ -162,7 +154,7 @@ func (h *Handler) RegisterSource(w http.ResponseWriter, r *http.Request) {
 // POST /uploads — inicia upload: firma PUT y devuelve instrucciones
 func (h *Handler) StartUpload(w http.ResponseWriter, r *http.Request) {
 	var req app.StartUploadRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.SourceID <= 0 || req.Filename == "" {
+	if !decodeJSON(w, r, &req) || req.SourceID <= 0 || !validFilename(req.Filename) {
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody("invalid_upload", "sourceId and filename are required"))
 		return
 	}
@@ -180,8 +172,8 @@ func (h *Handler) StartUpload(w http.ResponseWriter, r *http.Request) {
 // POST /uploads/{jobId}/complete — el cliente avisa que ya subió (presigned PUT)
 func (h *Handler) CompleteUpload(w http.ResponseWriter, r *http.Request) {
 	jobID := r.PathValue("jobId")
-	if jobID == "" {
-		writeJSON(w, http.StatusBadRequest, errorBody("invalid_job", "jobId is required"))
+	if !uuidPattern.MatchString(jobID) {
+		writeDomainError(w, domain.ErrJobNotFound)
 		return
 	}
 
@@ -203,6 +195,10 @@ func (h *Handler) CompleteUpload(w http.ResponseWriter, r *http.Request) {
 // GET /uploads/{jobId}
 func (h *Handler) GetUploadStatus(w http.ResponseWriter, r *http.Request) {
 	jobID := r.PathValue("jobId")
+	if !uuidPattern.MatchString(jobID) {
+		writeDomainError(w, domain.ErrJobNotFound)
+		return
+	}
 
 	userID := userIDFromRequest(r)
 	job, err := h.service.GetJob(r.Context(), userID, jobID)
@@ -225,8 +221,9 @@ func (h *Handler) CreateProvider(w http.ResponseWriter, r *http.Request) {
 		Name string `json:"name"`
 		Kind string `json:"kind"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Slug == "" || req.Name == "" {
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody("validation_failed", "slug and name are required"))
+	if !decodeJSON(w, r, &req) || !validProvider(req.Slug, req.Name, domain.ProviderKind(req.Kind)) {
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("validation_failed",
+			"a lowercase slug, a name and a kind of scan or external are required"))
 		return
 	}
 

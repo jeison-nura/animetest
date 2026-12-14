@@ -240,7 +240,7 @@ func (r *ProviderRepo) Create(ctx context.Context, provider *domain.Provider) er
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return fmt.Errorf("provider slug already exists: %w", err)
+			return domain.ErrProviderExists
 		}
 		return fmt.Errorf("create provider: %w", err)
 	}

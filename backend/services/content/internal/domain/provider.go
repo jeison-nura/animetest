@@ -5,7 +5,10 @@ import (
 	"time"
 )
 
-var ErrProviderNotFound = errors.New("provider not found")
+var (
+	ErrProviderNotFound = errors.New("provider not found")
+	ErrProviderExists   = errors.New("provider slug already exists")
+)
 
 type ProviderKind string
 

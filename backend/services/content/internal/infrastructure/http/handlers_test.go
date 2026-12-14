@@ -18,6 +18,7 @@ type stubContentService struct {
 	getStreamErr    error
 	registerSource  *domain.Source
 	registerErr     error
+	providerErr     error
 }
 
 func (s *stubContentService) ListSourcesByEntry(ctx context.Context, entryID int64, kind domain.SourceKind, number float64) ([]*domain.Source, error) {
@@ -42,7 +43,7 @@ func (s *stubContentService) GetJob(ctx context.Context, userID string, jobID st
 	return nil, nil
 }
 func (s *stubContentService) CreateProvider(ctx context.Context, userID, slug, name string, kind domain.ProviderKind) (*domain.Provider, error) {
-	return nil, nil
+	return &domain.Provider{Slug: slug}, s.providerErr
 }
 
 func TestListSources_Validation(t *testing.T) {

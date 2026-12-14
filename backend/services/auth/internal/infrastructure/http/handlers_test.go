@@ -47,7 +47,7 @@ func TestRegister_EmailTaken(t *testing.T) {
 	service := &stubAuthService{registerErr: domain.ErrEmailTaken}
 	handler := NewRouter(NewHandler(service))
 
-	body, _ := json.Marshal(map[string]string{"email": "a@b.com", "username": "u", "password": "secret123"})
+	body, _ := json.Marshal(map[string]string{"email": "a@b.com", "username": "user_1", "password": "secret123"})
 	req := httptest.NewRequest("POST", "/auth/register", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
