@@ -108,7 +108,7 @@ Pendiente: recorrido en navegador.
   *Hecho cuando:* un test simula dos refrescos simultáneos y solo sale una
   petición; un E2E con dos pestañas no cierra la sesión.
 
-- [ ] **3.2 Ciclo de vida del worker** [12]
+- [x] **3.2 Ciclo de vida del worker** [12]
   `InProgress()` periódico mientras FFmpeg corre; al recibir la señal de
   parada, `Nak` en vez de marcar fallido; `SetState` solo avanza
   (`WHERE state IN (...)` previos).

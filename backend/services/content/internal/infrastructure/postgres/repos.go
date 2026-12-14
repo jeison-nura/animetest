@@ -309,8 +309,21 @@ func (r *JobRepo) GetByID(ctx context.Context, id string) (*domain.UploadJob, er
 	}, nil
 }
 
+// jobStatesBefore lists what each state may replace. "completed" may replace anything.
+var jobStatesBefore = map[string][]string{
+	"uploaded":    {"pending_upload"},
+	"transcoding": {"pending_upload", "uploaded", "transcoding", "uploading"},
+	"uploading":   {"pending_upload", "uploaded", "transcoding", "uploading"},
+	"failed":      {"pending_upload", "uploaded", "transcoding", "uploading", "failed"},
+}
+
 func (r *JobRepo) SetState(ctx context.Context, id, state string, progress int, errMsg string) error {
-	err := r.db.WithContext(ctx).Table("upload_jobs").Where("id = ?", id).
+	query := r.db.WithContext(ctx).Table("upload_jobs").Where("id = ?", id)
+	// Events arrive late or twice; a job never goes back. Ignored updates are not errors.
+	if from, limited := jobStatesBefore[state]; limited {
+		query = query.Where("state IN ?", from)
+	}
+	err := query.
 		Updates(map[string]any{
 			"state":      state,
 			"progress":   progress,

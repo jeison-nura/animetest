@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/nats-io/nats.go"
@@ -23,6 +24,17 @@ import (
 	"mnglib/content/internal/infrastructure/postgres"
 	"mnglib/content/internal/infrastructure/storage"
 )
+
+// ackWait is how long NATS waits before handing a silent job to someone else.
+const ackWait = 5 * time.Minute
+
+// delivery is the part of a NATS message the runner needs.
+type delivery interface {
+	Ack(...nats.AckOpt) error
+	Nak(...nats.AckOpt) error
+	Term(...nats.AckOpt) error
+	InProgress(...nats.AckOpt) error
+}
 
 type TranscodeRequest struct {
 	JobID    string `json:"jobId"`
@@ -69,7 +81,7 @@ func main() {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg := loadConfig()
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	for _, key := range []string{"DATABASE_URL", "STORAGE_ACCESS_KEY", "STORAGE_SECRET_KEY"} {
@@ -101,6 +113,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer conn.Drain()
+	defer conn.Flush() // runs first: a last Nak must leave before the process exits
 
 	js, err := conn.JetStream()
 	if err != nil {
@@ -116,7 +129,7 @@ func main() {
 		Durable:       "transcode-worker",
 		FilterSubject: "transcode.requested",
 		AckPolicy:     nats.AckExplicitPolicy,
-		AckWait:       5 * time.Minute,
+		AckWait:       ackWait,
 		MaxDeliver:    3,
 	}
 
@@ -169,6 +182,7 @@ func main() {
 		workDir:        cfg.workDir,
 		ffmpegBin:      cfg.ffmpegBin,
 		maxUploadBytes: cfg.maxUploadMB * 1024 * 1024,
+		heartbeat:      ackWait / 5,
 	}
 
 	for {
@@ -179,8 +193,14 @@ func main() {
 		default:
 		}
 
-		msgs, err := sub.Fetch(1, nats.MaxWait(30*time.Second))
+		// The context lets a shutdown interrupt an idle wait.
+		fetchCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		msgs, err := sub.Fetch(1, nats.Context(fetchCtx))
+		cancel()
 		if err != nil {
+			if ctx.Err() != nil {
+				continue
+			}
 			if errors.Is(err, nats.ErrTimeout) || errors.Is(err, context.DeadlineExceeded) {
 				continue
 			}
@@ -194,7 +214,7 @@ func main() {
 		}
 
 		for _, msg := range msgs {
-			runner.process(ctx, msg)
+			runner.process(ctx, msg, msg.Data)
 		}
 	}
 }
@@ -206,12 +226,37 @@ type transcodeRunner struct {
 	workDir        string
 	ffmpegBin      string
 	maxUploadBytes int64
+	heartbeat      time.Duration
 }
 
-func (r *transcodeRunner) process(ctx context.Context, msg *nats.Msg) {
+// keepAlive tells NATS the job is still running until the returned stop is called.
+func (r *transcodeRunner) keepAlive(msg delivery) (stop func()) {
+	done, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		ticker := time.NewTicker(r.heartbeat)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-done:
+				return
+			case <-ticker.C:
+				if err := msg.InProgress(); err != nil {
+					r.logger.Warn("message heartbeat failed", "error", err)
+				}
+			}
+		}
+	}()
+	return func() {
+		close(done)
+		<-stopped
+	}
+}
+
+func (r *transcodeRunner) process(ctx context.Context, msg delivery, data []byte) {
 	var req TranscodeRequest
-	if err := unmarshalMessage(msg.Data, &req); err != nil || req.JobID == "" || req.SourceID <= 0 || req.Bucket == "" || req.Key == "" {
-		r.logger.Error("invalid transcode message", "error", err, "subject", msg.Subject)
+	if err := unmarshalMessage(data, &req); err != nil || req.JobID == "" || req.SourceID <= 0 || req.Bucket == "" || req.Key == "" {
+		r.logger.Error("invalid transcode message", "error", err)
 		if err := msg.Term(); err != nil {
 			r.logger.Error("message term failed", "error", err)
 		}
@@ -219,7 +264,18 @@ func (r *transcodeRunner) process(ctx context.Context, msg *nats.Msg) {
 	}
 
 	r.logger.Info("transcode job received", "jobId", req.JobID, "sourceId", req.SourceID)
-	if err := r.run(ctx, req); err != nil {
+	stopHeartbeat := r.keepAlive(msg)
+	err := r.run(ctx, req)
+	stopHeartbeat()
+	if err != nil {
+		// A shutdown is not the file's fault: give the job back to the queue.
+		if ctx.Err() != nil {
+			r.logger.Info("transcode interrupted", "jobId", req.JobID)
+			if nakErr := msg.Nak(); nakErr != nil {
+				r.logger.Error("message nak failed", "error", nakErr)
+			}
+			return
+		}
 		publishErr := r.service.HandleTranscodeFailed(context.WithoutCancel(ctx), req.JobID, req.SourceID, err.Error())
 		if publishErr != nil {
 			r.logger.Error("failed event handling failed", "jobId", req.JobID, "error", publishErr)
@@ -231,7 +287,7 @@ func (r *transcodeRunner) process(ctx context.Context, msg *nats.Msg) {
 		return
 	}
 
-	if err := r.service.HandleTranscodeCompleted(ctx, req.JobID, req.SourceID); err != nil {
+	if err := r.service.HandleTranscodeCompleted(context.WithoutCancel(ctx), req.JobID, req.SourceID); err != nil {
 		r.logger.Error("transcode completion failed", "jobId", req.JobID, "error", err)
 		if nakErr := msg.Nak(); nakErr != nil {
 			r.logger.Error("message nak failed", "error", nakErr)

@@ -187,7 +187,7 @@ func (s *Service) CompleteUpload(ctx context.Context, userID string, jobID strin
 	}
 
 	// Si el job ya está en estado final, no volver a publicar (idempotencia)
-	if job.State == "uploaded" || job.State == "transcoding" || job.State == "completed" || job.State == "failed" {
+	if job.State == "uploaded" || job.State == "transcoding" || job.State == "uploading" || job.State == "completed" || job.State == "failed" {
 		return job, nil
 	}
 
@@ -276,6 +276,9 @@ func (s *Service) HandleTranscodeFailed(ctx context.Context, jobID string, sourc
 	job, err := s.jobForEvent(ctx, jobID, sourceID)
 	if err != nil {
 		return err
+	}
+	if job.State == "completed" {
+		return nil // a redelivery failed after the media was already published
 	}
 
 	if err := s.sources.SetStatus(ctx, job.SourceID, domain.StatusFailed); err != nil {
