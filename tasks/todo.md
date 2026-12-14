@@ -39,29 +39,37 @@ sitio y el navegador envíe la cookie `SameSite=Lax`.
 
 ## Fase 2 — Moderación
 
-- [ ] **2.1 Estado de revisión de las fuentes**
+- [x] **2.1 Estado de revisión de las fuentes**
   Migración aditiva en Content: columna de revisión (`pending_review` por
   defecto), quién y cuándo revisó, motivo. Las fuentes existentes quedan
   `pending_review`.
   *Hecho cuando:* tests de repositorio cubren las transiciones permitidas y
   rechazan las demás.
-- [ ] **2.2 Rol admin en Content**
+- [x] **2.2 Rol admin en Content**
   El cliente de roles acepta `admin`; aprobar, rechazar y retirar lo exigen.
   *Hecho cuando:* un publicador y un usuario normal reciben 403 y nadie puede
   aprobar lo suyo.
-- [ ] **2.3 Endpoints de moderación**
+- [x] **2.3 Endpoints de moderación**
   `GET /admin/sources?review=pending`, `POST /admin/sources/{id}/approve`,
   `/reject` y `/takedown`, con auditoría y evento `source.taken_down`.
   *Hecho cuando:* tests de handler y de servicio cubren cada acción y su 422/404.
-- [ ] **2.4 Listado para el usuario**
+- [x] **2.4 Listado para el usuario**
   `ListSourcesByEntry` devuelve solo `ready` + `approved`, ordenado por nombre
   de proveedor (A–Z).
   *Hecho cuando:* tests con fuentes en cada estado solo muestran las visibles,
   en orden.
-- [ ] **2.5 Panel de moderación en la web**
+- [x] **2.5 Panel de moderación en la web**
   Feature `moderation`: cola, aprobar, rechazar con motivo, retirar. Solo
   visible con rol admin.
   *Hecho cuando:* test de componente y E2E contra el stack real.
+
+Ruling: un admin puede volver a aprobar lo rechazado o retirado; si no, un error
+bloquearía ese episodio para el proveedor.
+Ruling: una fuente `ready` no admite más subidas, para que no se sustituya media
+ya revisada.
+Ruling: el panel no aparece en el menú (la web no conoce los roles); se entra por
+`/admin/moderation`.
+Pendiente para 3.1: el admin debe poder previsualizar el video antes de aprobar.
 
 ## Fase 3 — Video de punta a punta
 
