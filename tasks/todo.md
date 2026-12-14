@@ -1,169 +1,143 @@
-# Tareas: producción
+# Tareas: microservicios completos y HTTPS
 
-**Plan:** `tasks/plan.md`. Cada arreglo de bug empieza con un test que falla.
-El número entre corchetes es el hallazgo de la auditoría del 2026-12-13.
+**Plan:** `tasks/plan.md`. Cada cambio de comportamiento empieza con un test que
+falla. Cada fase termina en un PR con la CI en verde.
 
-## Fase 0 — Guardar el trabajo
+## Fase 0 — Cerrar la CI
 
-- [x] **0.1 Commit del trabajo pendiente** [1]
-  Crear una rama y hacer commit, por grupos lógicos, de los 71 archivos
-  modificados y las carpetas sin seguimiento (`infrastructure/`, tests, roles,
-  `specs/`, `.agents/`, `.opencode/`).
-  *Hecho cuando:* `git status` está limpio y la rama está subida.
+- [ ] **0.1 CI en un PR real**
+  Abrir el PR de `chore/production-readiness` y corregir lo que falle.
+  *Hecho cuando:* todos los checks salen en verde y un cambio roto a propósito
+  sale en rojo.
 
-## Fase 1 — Que funcione de punta a punta
+## Fase 1 — HTTPS en el borde
 
-- [x] **1.1 Arreglar la transcodificación** [2]
-  `content/cmd/transcode-worker/main.go`: usar `%v` en
-  `-hls_segment_filename` y en la playlist (`stream_%v.m3u8`), con la clave de
-  la playlist acorde en `app/types.go`. Escalar manteniendo la proporción
-  (`scale=-2:1080`) y aceptar videos sin audio (mapa `a:0?` o una sola
-  variante sin audio).
-  *Hecho cuando:* un test de integración con un video lavfi de 5 s genera
-  `master.m3u8` y segmentos para ambas variantes, con y sin audio.
+- [ ] **1.1 Caddy delante del gateway, la web y MinIO**
+  Servicio `edge` en compose con `app.`, `api.` y `media.`; HTTP→HTTPS, HSTS,
+  CA interna en local y Let's Encrypt con `DOMAIN` y `ACME_EMAIL`. Solo `edge`
+  publica puertos (80 y 443); el gateway deja de publicar el 8080.
+  *Hecho cuando:* `curl` a `https://api.<dominio>/healthz` responde 200 con la
+  CA local y `http://` redirige.
+- [ ] **1.2 La web servida en producción**
+  Imagen de la web (`pnpm build` + `next start`) detrás de `app.`, con
+  `NEXT_PUBLIC_API_URL=https://api.<dominio>`.
+  *Hecho cuando:* el recorrido en navegador pasa por HTTPS.
+- [ ] **1.3 IP real del cliente de punta a punta**
+  Gateway: `TRUSTED_PROXIES` con la red de Caddy, y cabecera propia con la IP
+  resuelta que sobrescribe la del cliente. Auth: leer esa cabecera.
+  *Hecho cuando:* tests demuestran que dos clientes detrás de Caddy tienen
+  límites de login separados y que una cabecera falsa del cliente se ignora.
+- [ ] **1.4 Cookies y orígenes seguros**
+  Perfil de producción sin `AUTH_INSECURE_LOCAL_COOKIES`, `WEB_ORIGIN` y CORS en
+  `https://app.`, `STORAGE_PUBLIC_ENDPOINT` en `https://media.`.
+  *Hecho cuando:* el login deja una cookie `__Host-` `Secure` y una URL firmada
+  de subida funciona por `https://media.`.
 
-- [x] **1.2 Dirección pública para enlaces firmados** [8]
-  Añadir `STORAGE_PUBLIC_ENDPOINT` a content y worker; firmar los PUT/GET con
-  un cliente S3 que use esa dirección.
-  *Hecho cuando:* desde el host, un `curl -T` al `uploadUrl` devuelto por
-  `POST /uploads` sube el archivo.
+## Fase 2 — Moderación
 
-- [x] **1.3 Contrato API único entre web y backend** [3]
-  Definir las formas en `backend/README.md`. Catalog: `episodes`/`chapters` en
-  vez de `episodeCount`/`chapterCount`, `rating` numérico. Activity: listas y
-  "continuar viendo" con los campos que la web necesita (o mapeo en
-  `features/*/api`). Quitar o implementar `/me/profile` (usar los claims del
-  token) y `/episodes/{id}/comments` (fuera de alcance → dejar en mock).
-  Actualizar los mocks.
-  *Hecho cuando:* hay un test por endpoint que valida el JSON real contra el
-  tipo de la web, y home, perfil y mi lista cargan contra el gateway.
+- [ ] **2.1 Estado de revisión de las fuentes**
+  Migración aditiva en Content: columna de revisión (`pending_review` por
+  defecto), quién y cuándo revisó, motivo. Las fuentes existentes quedan
+  `pending_review`.
+  *Hecho cuando:* tests de repositorio cubren las transiciones permitidas y
+  rechazan las demás.
+- [ ] **2.2 Rol admin en Content**
+  El cliente de roles acepta `admin`; aprobar, rechazar y retirar lo exigen.
+  *Hecho cuando:* un publicador y un usuario normal reciben 403 y nadie puede
+  aprobar lo suyo.
+- [ ] **2.3 Endpoints de moderación**
+  `GET /admin/sources?review=pending`, `POST /admin/sources/{id}/approve`,
+  `/reject` y `/takedown`, con auditoría y evento `source.taken_down`.
+  *Hecho cuando:* tests de handler y de servicio cubren cada acción y su 422/404.
+- [ ] **2.4 Listado para el usuario**
+  `ListSourcesByEntry` devuelve solo `ready` + `approved`, ordenado por nombre
+  de proveedor (A–Z).
+  *Hecho cuando:* tests con fuentes en cada estado solo muestran las visibles,
+  en orden.
+- [ ] **2.5 Panel de moderación en la web**
+  Feature `moderation`: cola, aprobar, rechazar con motivo, retirar. Solo
+  visible con rol admin.
+  *Hecho cuando:* test de componente y E2E contra el stack real.
 
-- [x] **1.4 Watch/read cargan datos en el cliente** [4]
-  `mnglib/src/app/watch/[id]/page.tsx` y `read/[id]/page.tsx`: mover la carga
-  a una vista cliente con `useAsyncData`; la página solo pasa el `id`.
-  *Hecho cuando:* ambas páginas renderizan con sesión iniciada contra el
-  backend real, y el E2E en modo mock sigue pasando.
+## Fase 3 — Video de punta a punta
 
-- [x] **1.5 Ajustes por defecto para usuarios nuevos** [6]
-  `activity/internal/infrastructure/postgres/repo.go` `Settings`: si no hay
-  fila, devolver valores por defecto en vez de error.
-  *Hecho cuando:* un test de repo con usuario sin fila obtiene 200 y valores
-  por defecto.
+- [ ] **3.1 Concesión de reproducción**
+  `GET /sources/media/{id}/stream` devuelve la playlist maestra; las de cada
+  variante se piden a Content y salen reescritas con cada segmento firmado
+  (TTL corto). Fuentes no visibles: 404.
+  *Hecho cuando:* tests con la salida real del worker comprueban que cada
+  segmento va firmado y que una fuente retirada deja de responder.
+- [ ] **3.2 Selector de episodio y proveedor en la web**
+  `/watch/[id]`: episodios reales, proveedores A–Z con el primero por defecto,
+  estados sin fuente / procesando / error.
+  *Hecho cuando:* tests de componente cubren cada estado.
+- [ ] **3.3 Reproductor HLS**
+  `hls.js` (o HLS nativo en Safari) con la URL de 3.1; guardar el progreso en
+  Activity.
+  *Hecho cuando:* E2E: subir, aprobar, reproducir desde almacenamiento privado
+  y retomar en otra sesión.
 
-**Checkpoint 1:** `make up`, registro, login y navegación completa sin errores
-en consola ni 4xx/5xx inesperados.
-Verificado: stack completo, subida y transcodificación de punta a punta y recorrido en navegador.
-Los 401 al recargar son esperados (el token solo vive en memoria y se renueva).
+## Fase 4 — Manga de punta a punta
 
-## Fase 2 — Seguridad
+- [ ] **4.1 Subida de un capítulo**
+  Varias imágenes por URLs firmadas (o un archivo comprimido), con límite de
+  número y tamaño.
+  *Hecho cuando:* tests rechazan tipos y tamaños no permitidos con 422.
+- [ ] **4.2 Procesado de páginas en el worker**
+  Validar que son imágenes, convertir a WebP, guardar en orden con
+  `InsertPages`, marcar la fuente `ready`.
+  *Hecho cuando:* test con imágenes reales genera las páginas en orden.
+- [ ] **4.3 Lector con páginas reales**
+  `GET /sources/media/{id}/pages` firma cada página; `/read/[id]` las muestra,
+  con navegación por teclado y en móvil.
+  *Hecho cuando:* E2E: subir, aprobar, leer y retomar.
 
-- [x] **2.1 Cerrar la infraestructura** [7]
-  `docker-compose.yml`: quitar `ports:` de Postgres, NATS y MinIO (o atarlos a
-  `127.0.0.1`); claves por variable obligatoria (`${VAR:?}`); NATS con
-  usuario/clave; quitar los valores por defecto con credenciales de
-  `config.go` de cada servicio y del worker.
-  *Hecho cuando:* `make up` sin variables falla con un mensaje claro y ningún
-  servicio interno escucha en `0.0.0.0`.
+## Fase 5 — Catálogo y eventos
 
-- [x] **2.2 Límite de tamaño en subidas** [9]
-  En `CompleteUpload`, hacer `HeadObject` y rechazar si supera
-  `MAX_UPLOAD_MB` antes de encolar. El worker vuelve a comprobarlo antes de
-  descargar.
-  *Hecho cuando:* un test con un objeto mayor que el límite devuelve 422 y no
-  publica en NATS.
+- [ ] **5.1 Outbox en Content**
+  Los eventos se guardan en la misma transacción que el cambio y un relé los
+  publica en NATS; reintenta sin duplicar efectos.
+  *Hecho cuando:* un test que corta el relé a mitad no pierde ni duplica
+  eventos.
+- [ ] **5.2 Alta de títulos en Catalog**
+  Endpoints de admin para crear y editar títulos, episodios y capítulos.
+  *Hecho cuando:* tests de Rust cubren validación y permisos.
+- [ ] **5.3 Disponibilidad en Catalog**
+  Consumir `source.ready` y `source.taken_down` para saber qué episodios tienen
+  fuentes.
+  *Hecho cuando:* test con eventos repetidos deja el contador correcto.
+- [ ] **5.4 Avisos en Activity**
+  Consumir `source.ready`: aviso a quien tiene el título en su lista.
+  *Hecho cuando:* test de consumidor idempotente.
 
-- [x] **2.3 Proteger el login** [10]
-  Auth: semáforo que limite las verificaciones argon2 simultáneas y un límite
-  de intentos por email (ventana deslizante en memoria o en Postgres).
-  *Hecho cuando:* tests demuestran que el intento N+1 devuelve 429 y que más
-  de K verificaciones concurrentes esperan.
+## Fase 6 — Cuentas
 
-- [x] **2.4 Validación en el servidor** [11]
-  - Registro: formato de email y usuario (`^[a-zA-Z0-9_]{3,24}$`), contraseña
-    de 8 a 128 caracteres.
-  - Activity: `kind` y `status` contra la lista permitida → 422.
-  - Content: `kind` de proveedor solo `scan`/`external` para publicadores;
-    `format` y `kind` de fuente validados; `externalUrl` solo `https://`.
-  - Usar `DisallowUnknownFields` y `MaxBytesReader` en todos los handlers.
-  *Hecho cuando:* tests de tabla cubren cada entrada inválida con 422.
+- [ ] **6.1 Envío de correo**
+  Puerto de correo en Auth con SMTP; Mailpit en compose para local.
+  *Hecho cuando:* test de integración contra Mailpit.
+- [ ] **6.2 Verificar email**
+  Token de un solo uso y con caducidad; sin verificar no se puede publicar.
+  *Hecho cuando:* tests de token caducado, reutilizado y válido.
+- [ ] **6.3 Recuperar contraseña**
+  Pedir el enlace siempre responde igual (no delata cuentas); cambiarla revoca
+  todas las sesiones.
+  *Hecho cuando:* tests de los tres casos y del límite de peticiones.
 
-- [x] **2.5 Separar "no encontrado" de "error interno" en Auth** [13]
-  `auth/internal/app/service.go` `Refresh` y `Logout`: solo
-  `ErrInvalidRefresh` borra la cookie; los errores de base de datos devuelven
-  503 y no fingen éxito.
-  *Hecho cuando:* tests con repositorio que falla devuelven 503 y no borran la
-  cookie.
+## Fase 7 — Operación
 
-**Fase 2 verificada:** tests de Go, Rust y web en verde; en el stack real: registro
-inválido 422, intento 11 de login 429, base de datos caída 503 sin borrar la cookie.
-Pendiente: recorrido en navegador.
-
-## Fase 3 — Robustez
-
-- [x] **3.1 Refresh coordinado entre pestañas** [5]
-  `mnglib/src/shared/api/http-client.ts`: envolver el refresh en
-  `navigator.locks.request("mnglib-refresh", …)`; dentro del lock, si otra
-  pestaña ya renovó, reutilizar el resultado (por ejemplo vía
-  `BroadcastChannel`).
-  *Hecho cuando:* un test simula dos refrescos simultáneos y solo sale una
-  petición; un E2E con dos pestañas no cierra la sesión.
-
-- [x] **3.2 Ciclo de vida del worker** [12]
-  `InProgress()` periódico mientras FFmpeg corre; al recibir la señal de
-  parada, `Nak` en vez de marcar fallido; `SetState` solo avanza
-  (`WHERE state IN (...)` previos).
-  *Hecho cuando:* tests demuestran que un trabajo de más de `AckWait` no se
-  duplica y que `uploaded` no pisa a `completed`.
-
-- [x] **3.3 Reintento rápido de JWKS** [14]
-  `gateway/internal/authmw/keys.go`: reintentar con backoff si falla la carga
-  inicial, y refrescar ante un `kid` desconocido (como mucho una vez cada
-  30 s).
-  *Hecho cuando:* tests con un servidor JWKS que falla al principio y con
-  rotación de clave validan tokens en segundos.
-
-**Fase 3 verificada:** tests en verde; en el stack real, el worker detenido a mitad
-devolvió el trabajo y lo completó al arrancar, y dos pestañas recargando a la vez
-conservaron la sesión. Se corrigió además el 429 sin cabeceras CORS.
-Límite de peticiones: ráfaga de 200 y recarga de 10 por segundo por IP.
-
-## Fase 4 — Plataforma
-
-- [ ] **4.1 CI de la aplicación** [15]
-  Workflow con: `go vet` + `go test` por módulo, `cargo test` + `clippy` para
-  Catalog, `pnpm check` + `pnpm build` para la web. Acciones fijadas por SHA.
-  En `main.yml`: quitar `@everyone` y el insulto, fijar la acción por SHA.
-  *Hecho cuando:* un PR muestra todos los checks en verde y uno roto en rojo.
-
-- [x] **4.2 Arranque reproducible** [16]
-  - `backend/.env.example` con todas las variables obligatorias y cómo generar
-    la clave RSA.
-  - Corregir `mnglib/.env.example` (sin `/api/v1`).
-  - Borrar `mnglib/package-lock.json`; añadir `packageManager` a
-    `package.json`.
-  - Dockerfiles: quitar `go mod tidy` y `|| true`; versiones de Go alineadas
-    con `go.mod`; imágenes `minio`/`mc` con versión fija.
-  - Actualizar `README.md` y `backend/README.md`.
-  *Hecho cuando:* desde un clon limpio, siguiendo solo el README,
-  `make up && make smoke` funciona.
-
-- [x] **4.3 Limpieza de código** [17]
-  - Activity: borrar los casos de uso que solo reenvían; handlers llaman al
-    repo directamente.
-  - Catalog: una sola conexión (SeaORM con `sea-orm-migration`, o sqlx para
-    ambos).
-  - Borrar `writeNotDeployed`, `EnsureDependencies`, `ObjectStorage`,
-    `Config.InternalSlug`/`ExternalDomain` sin uso.
-  - Decidir el login antiguo (ver plan) y borrarlo si no hace falta.
-  - Actualizar `AGENTS.md` (ya no hay `adapters/`).
-  *Hecho cuando:* todos los tests siguen en verde y `grep` no encuentra
-  referencias a lo borrado.
-
-**4.1:** workflow escrito, validado con actionlint y ensayado en Linux. Falta verlo
-en un PR real en GitHub para marcarla.
-
-**Verificación final:** Go (con -race e integración), Rust, web y E2E en verde; clon
-limpio con `make up && make smoke`; recorrido en navegador y cierre de sesión contra
-el stack real.
+- [ ] **7.1 Despliegue**
+  Compose de producción (o manifiestos del cloud elegido) y pipeline que
+  publica imágenes con versión desde la CI.
+  *Hecho cuando:* un despliegue desde cero sigue solo la documentación.
+- [ ] **7.2 Copias de seguridad**
+  Backup diario de Postgres y del bucket, con prueba de restauración.
+  *Hecho cuando:* una restauración en un entorno vacío recupera los datos.
+- [ ] **7.3 Métricas y alertas**
+  Métricas por servicio (peticiones, errores, latencia, cola del worker) y
+  alertas básicas.
+  *Hecho cuando:* una caída simulada del worker dispara una alerta.
+- [ ] **7.4 Limpieza de subidas abandonadas**
+  Regla de ciclo de vida en `uploads/` del bucket.
+  *Hecho cuando:* una subida sin completar desaparece tras el plazo.
 
 **Checkpoint final:** verificación global de `tasks/plan.md` en verde.
