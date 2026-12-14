@@ -25,7 +25,7 @@ function EpisodePlayer({ entryId, episode, title, startAtPercent = 0 }: EpisodeP
     useCallback(() => playbackApi.listSources(entryId, episode), [entryId, episode])
   );
 
-  if (error) return <AsyncError onRetry={refetch} />;
+  if (error) return <AsyncError error={error} onRetry={refetch} />;
   if (isLoading || !data) return <PageLoader />;
   if (data.length === 0) {
     return (

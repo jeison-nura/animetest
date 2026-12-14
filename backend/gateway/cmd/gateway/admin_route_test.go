@@ -8,7 +8,7 @@ import (
 
 func TestAdminRoutesRequireAuthentication(t *testing.T) {
 	reached := false
-	router := newRouter(http.NotFoundHandler(), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+	router := newRouter(http.NotFoundHandler(), http.NotFoundHandler(), http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		reached = true
 	}))
 	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/admin/sources", nil))

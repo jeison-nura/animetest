@@ -86,6 +86,18 @@ export const authApi = {
     return response;
   },
 
+  /** Asks the server: the access token is in memory and is gone after a reload. */
+  async hasSession(): Promise<boolean> {
+    if (isMockMode()) return tokenStorage.get() !== null;
+    try {
+      await http.get("/me/profile");
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) return false;
+      throw error;
+    }
+  },
+
   async logout(): Promise<void> {
     if (!isMockMode()) {
       await http.post<void>("/auth/browser/logout");

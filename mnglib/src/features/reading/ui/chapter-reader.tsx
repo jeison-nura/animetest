@@ -28,7 +28,7 @@ function ChapterReader({ entryId, chapter, title, startPercent = 0 }: ChapterRea
     useCallback(() => playbackApi.listSources(entryId, chapter, "chapter"), [entryId, chapter])
   );
 
-  if (error) return <AsyncError onRetry={refetch} />;
+  if (error) return <AsyncError error={error} onRetry={refetch} />;
   if (isLoading || !data) return <PageLoader />;
   if (data.length === 0) {
     return (

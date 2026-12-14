@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState, type FormEvent } from "react";
 
 import {
@@ -69,7 +70,10 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
     confirmPassword: "",
   });
   const [isPending, setIsPending] = useState(false);
-  const errors = useMemo(() => validate(form), [form]);
+  const [submitted, setSubmitted] = useState(false);
+  const allErrors = useMemo(() => validate(form), [form]);
+  // Nobody wants three red messages on a form they have not filled in yet.
+  const errors: FormErrors = submitted ? allErrors : {};
 
   function updateField(name: keyof RegisterFormData, value: string) {
     setForm((current) => ({ ...current, [name]: value }));
@@ -78,7 +82,8 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    if (Object.keys(errors).length > 0) {
+    setSubmitted(true);
+    if (Object.keys(allErrors).length > 0) {
       return;
     }
 
@@ -95,9 +100,9 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
   }
 
   return (
-    <Card className="w-[380px]">
-      <CardHeader>
-        <CardTitle>Create account</CardTitle>
+    <Card className="w-full">
+      <CardHeader className="text-center">
+        <CardTitle className="font-display text-2xl">Create account</CardTitle>
         <CardDescription>
           Join to track anime, manga and your progress.
         </CardDescription>
@@ -108,7 +113,7 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
             <label htmlFor="email" className="text-sm font-medium">
               Email
             </label>
-            <Input
+            <Input className="h-10"
               id="email"
               name="email"
               type="email"
@@ -126,7 +131,7 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
             <label htmlFor="username" className="text-sm font-medium">
               Username
             </label>
-            <Input
+            <Input className="h-10"
               id="username"
               name="username"
               placeholder="anime_senpai"
@@ -143,7 +148,7 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
             <label htmlFor="password" className="text-sm font-medium">
               Password
             </label>
-            <Input
+            <Input className="h-10"
               id="password"
               name="password"
               type="password"
@@ -161,7 +166,7 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
             <label htmlFor="confirmPassword" className="text-sm font-medium">
               Confirm password
             </label>
-            <Input
+            <Input className="h-10"
               id="confirmPassword"
               name="confirmPassword"
               type="password"
@@ -177,7 +182,7 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
             <FieldError message={errors.confirmPassword} />
           </div>
 
-          <Button type="submit" disabled={isPending}>
+          <Button type="submit" size="lg" disabled={isPending}>
             {isPending ? "Creating account..." : "Create account"}
           </Button>
           {error && (
@@ -185,6 +190,12 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
               {error}
             </p>
           )}
+          <p className="text-center text-sm text-muted-foreground">
+            Already have an account?{" "}
+            <Link href="/login" className="font-medium text-primary hover:underline">
+              Sign in
+            </Link>
+          </p>
         </form>
       </CardContent>
     </Card>

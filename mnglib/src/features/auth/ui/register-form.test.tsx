@@ -1,10 +1,17 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RegisterForm } from "./register-form";
 
 describe("RegisterForm", () => {
+  afterEach(cleanup);
+
+  it("does not flag errors before the first submit", () => {
+    render(<RegisterForm />);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("validates passwords and submits only registration fields", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();

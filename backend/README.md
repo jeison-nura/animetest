@@ -99,7 +99,7 @@ Cada servicio se configura por variables de entorno (ver `deploy/docker-compose.
 | GET | `/auth/.well-known/jwks.json` | claves públicas RS256 |
 | GET | `/healthz` | estado del gateway |
 
-### Catalog (requiere JWT)
+### Catalog (lectura pública: `GET`/`HEAD` sin JWT)
 
 | Método | Ruta | Descripción |
 |---|---|---|

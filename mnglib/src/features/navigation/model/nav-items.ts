@@ -23,4 +23,3 @@ export const NAV_ITEMS: NavItem[] = [
   { icon: HeartIcon, label: "Favourites", href: "/favourites" },
 ];
 
-export const SIGN_OUT_LABEL = "Sign Out";

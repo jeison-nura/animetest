@@ -33,7 +33,7 @@ function ReadView({ id }: { id: number }) {
   }, [belongsElsewhere, id, router]);
 
   if (error) {
-    return <AsyncError onRetry={refetch} />;
+    return <AsyncError error={error} onRetry={refetch} />;
   }
 
   if (isLoading || !data || belongsElsewhere) {

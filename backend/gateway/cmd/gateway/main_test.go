@@ -21,7 +21,7 @@ func TestProviderCreationRoutesThroughProtectedGatewayHandler(t *testing.T) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	router := newRouter(auth, protected)
+	router := newRouter(auth, http.NotFoundHandler(), protected)
 	w := httptest.NewRecorder()
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/providers", nil))
 	if w.Code != http.StatusNoContent {

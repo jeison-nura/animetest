@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { LogOutIcon } from "lucide-react";
 
 import { authApi } from "../api/auth-api";
 
@@ -23,16 +24,25 @@ function LogoutButton() {
   }
 
   return (
-    <div>
+    <div className="relative w-full px-2">
       <button
         type="button"
+        aria-label="Sign out"
+        title="Sign out"
         disabled={isPending}
         onClick={signOut}
-        className="rounded-md border px-3 py-2 text-sm disabled:opacity-50"
+        className="flex h-11 w-full items-center justify-center rounded-xl text-ink-dim transition-colors duration-200 hover:bg-white/5 hover:text-red-400 disabled:opacity-50"
       >
-        Sign out
+        <LogOutIcon size={18} />
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && (
+        <p
+          role="alert"
+          className="absolute bottom-0 left-full z-50 ml-2 w-48 rounded-lg border border-line-strong bg-card p-2 text-xs text-red-400"
+        >
+          {error}
+        </p>
+      )}
     </div>
   );
 }

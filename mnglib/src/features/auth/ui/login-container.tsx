@@ -8,7 +8,7 @@ import { ApiError } from "@shared/api";
 import { authApi } from "../api/auth-api";
 import { LoginForm, type LoginFormData } from "./login-form";
 
-function LoginContainer() {
+function LoginContainer({ registered = false }: { registered?: boolean }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
@@ -30,7 +30,13 @@ function LoginContainer() {
     }
   }
 
-  return <LoginForm onSubmit={handleSubmit} error={error} />;
+  return (
+    <LoginForm
+      onSubmit={handleSubmit}
+      error={error}
+      notice={registered ? "Account created. Sign in to continue." : null}
+    />
+  );
 }
 
 export { LoginContainer };

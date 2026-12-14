@@ -20,7 +20,7 @@ function MyListPageView() {
   );
 
   if (error) {
-    return <AsyncError onRetry={refetch} />;
+    return <AsyncError error={error} onRetry={refetch} />;
   }
 
   if (isLoading || !data) {

@@ -76,7 +76,7 @@ export function ModerationQueue() {
       </div>
       {failure && <p role="alert" className="text-sm text-destructive">{failure}</p>}
       {error ? (
-        <AsyncError onRetry={refetch} />
+        <AsyncError error={error} onRetry={refetch} />
       ) : isLoading || !data ? (
         <PageLoader />
       ) : data.length === 0 ? (

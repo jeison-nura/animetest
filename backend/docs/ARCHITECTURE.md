@@ -48,7 +48,7 @@
 ### 3.1 API Gateway — Go
 
 Responsabilidades:
-- Punto único de entrada. Routing `/auth/*`, `/catalog/*`, `/me/*`, `/sources/*` → servicios internos.
+- Punto único de entrada. Routing `/auth/*`, `/catalog/*`, `/me/*`, `/sources/*` → servicios internos. `GET /catalog/*` es público; el resto exige JWT salvo `/auth/*`.
 - **Middleware de autenticación**: valida el JWT (clave compartida o JWKS), inyecta `X-User-Id` / `X-User-Roles` en headers internos. Los servicios confían solo en tráfico de la red interna.
 - Rate limiting por usuario/IP (token bucket en memoria o Redis).
 - CORS para el dominio del frontend.

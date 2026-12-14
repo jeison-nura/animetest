@@ -1,14 +1,14 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOutIcon } from "lucide-react";
 
 import { cn } from "@/shared/lib/cn";
 import { APP_NAME } from "@/shared/config/site";
-import { NAV_ITEMS, SIGN_OUT_LABEL } from "../model/nav-items";
+import { NAV_ITEMS } from "../model/nav-items";
 
-function SideNav() {
+function SideNav({ footer }: { footer?: ReactNode }) {
   const pathname = usePathname();
 
   return (
@@ -65,17 +65,7 @@ function SideNav() {
         })}
       </nav>
 
-      <button
-        type="button"
-        aria-label={SIGN_OUT_LABEL}
-        title={SIGN_OUT_LABEL}
-        className="group flex h-11 w-full items-center justify-center rounded-xl transition-colors duration-200"
-      >
-        <LogOutIcon
-          size={18}
-          className="text-ink-ghost transition-colors duration-200 group-hover:text-red-400"
-        />
-      </button>
+      {footer}
     </aside>
   );
 }

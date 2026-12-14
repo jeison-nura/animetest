@@ -68,7 +68,7 @@ func main() {
 			activityProxy.ServeHTTP(w, r)
 		}
 	}))
-	mux := newRouter(authmw.StripIdentityHeaders(authProxy), protected)
+	mux := newRouter(authmw.StripIdentityHeaders(authProxy), authmw.StripIdentityHeaders(catalogProxy), protected)
 
 	handler := wrap(logger, limiter, cfg, mux)
 
@@ -115,7 +115,7 @@ func wrap(logger *slog.Logger, limiter *middleware.RateLimiter, cfg config.Confi
 	)
 }
 
-func newRouter(auth, protected http.Handler) *http.ServeMux {
+func newRouter(auth, catalog, protected http.Handler) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -123,6 +123,8 @@ func newRouter(auth, protected http.Handler) *http.ServeMux {
 	})
 	mux.Handle("/auth/", auth)
 	mux.Handle("/me/", protected)
+	// Visitors browse the catalog without an account; any other method needs a token.
+	mux.Handle("GET /catalog/", catalog)
 	mux.Handle("/catalog/", protected)
 	mux.Handle("/sources/", protected)
 	mux.Handle("/provider", protected)

@@ -4,7 +4,6 @@ import { useCallback } from "react";
 
 import { catalogApi } from "@entities/catalog";
 import { userApi } from "@entities/user";
-import { LogoutButton } from "@features/auth";
 import { useAsyncData } from "@/shared/lib/use-async-data";
 import { AsyncError, PageLoader } from "@/shared/ui";
 import { ProfileView } from "@widgets/profile";
@@ -52,27 +51,15 @@ function ProfilePageView() {
   );
 
   if (error) {
-    return (
-      <>
-        <LogoutButton />
-        <AsyncError onRetry={refetch} />
-      </>
-    );
+    return <AsyncError error={error} onRetry={refetch} />;
   }
 
   if (isLoading || !data) {
-    return (
-      <>
-        <LogoutButton />
-        <PageLoader />
-      </>
-    );
+    return <PageLoader />;
   }
 
   return (
-    <>
-      <LogoutButton />
-      <ProfileView
+    <ProfileView
         profile={data.profile}
         stats={data.stats}
         genreAffinities={data.genreAffinities}
@@ -84,7 +71,6 @@ function ProfilePageView() {
         myAnimeList={data.myAnimeList}
         myMangaList={data.myMangaList}
       />
-    </>
   );
 }
 

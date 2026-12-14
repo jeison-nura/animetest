@@ -7,6 +7,7 @@ import {
   ContinueWatchingCard,
   MediaCard,
 } from "@entities/catalog";
+import { ApiError } from "@shared/api";
 import { useAsyncData } from "@/shared/lib/use-async-data";
 import { AsyncError, PageLoader } from "@/shared/ui";
 import { ContentRow } from "@widgets/content-row";
@@ -18,7 +19,11 @@ function HomeView() {
       const [slides, continueWatching, topPicks, trending, topManga] =
         await Promise.all([
           catalogApi.getHeroSlides(),
-          catalogApi.getContinueWatching(),
+          // Visitors have no progress; that must not take the catalog down.
+          catalogApi.getContinueWatching().catch((cause: unknown) => {
+            if (cause instanceof ApiError && cause.status === 401) return [];
+            throw cause;
+          }),
           catalogApi.getTopPicks(),
           catalogApi.getTrending(),
           catalogApi.getTopManga(),
@@ -40,11 +45,13 @@ function HomeView() {
     <>
       <HeroCarousel slides={data.slides} />
       <div className="space-y-10 px-8 py-8">
-        <ContentRow title="Continue Watching">
-          {data.continueWatching.map((item) => (
-            <ContinueWatchingCard key={item.id} item={item} />
-          ))}
-        </ContentRow>
+        {data.continueWatching.length > 0 && (
+          <ContentRow title="Continue Watching">
+            {data.continueWatching.map((item) => (
+              <ContinueWatchingCard key={item.id} item={item} />
+            ))}
+          </ContentRow>
+        )}
 
         <ContentRow title="Top Picks For You">
           {data.topPicks.map((entry) => (
