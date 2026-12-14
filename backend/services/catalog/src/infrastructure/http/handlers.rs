@@ -1,17 +1,50 @@
 use axum::{
     extract::{Path, Query, State},
+    http::{HeaderMap, StatusCode},
     Json,
 };
 
 use std::sync::Arc;
 
-use crate::app::CatalogRepository;
-use crate::domain::{CatalogEntry, HeroSlide};
+use crate::app::{CatalogRepository, EntryStore, RoleChecker};
+use crate::domain::{CatalogEntry, EntryInput, HeroSlide};
 use crate::infrastructure::http::errors::ApiError;
 
 #[derive(Clone)]
 pub struct AppState {
     pub repository: Arc<dyn CatalogRepository>,
+    pub store: Arc<dyn EntryStore>,
+    pub roles: Arc<dyn RoleChecker>,
+}
+
+// The gateway sets this from the verified token and drops any client copy.
+fn user_id(headers: &HeaderMap) -> &str {
+    headers
+        .get("x-user-id")
+        .and_then(|value| value.to_str().ok())
+        .unwrap_or_default()
+}
+
+pub async fn create_entry(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Json(input): Json<EntryInput>,
+) -> Result<(StatusCode, Json<CatalogEntry>), ApiError> {
+    let (roles, store) = (state.roles.as_ref(), state.store.as_ref());
+    let entry = crate::app::save_entry(roles, store, user_id(&headers), None, input).await?;
+    Ok((StatusCode::CREATED, Json(entry)))
+}
+
+pub async fn update_entry(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    headers: HeaderMap,
+    Json(input): Json<EntryInput>,
+) -> Result<Json<CatalogEntry>, ApiError> {
+    let (roles, store) = (state.roles.as_ref(), state.store.as_ref());
+    Ok(Json(
+        crate::app::save_entry(roles, store, user_id(&headers), Some(id), input).await?,
+    ))
 }
 
 #[derive(serde::Deserialize)]

@@ -18,6 +18,21 @@ impl From<CatalogError> for ApiError {
                 status: StatusCode::UNPROCESSABLE_ENTITY,
                 message,
             },
+            CatalogError::Forbidden => Self {
+                status: StatusCode::FORBIDDEN,
+                message: "admin role required".into(),
+            },
+            CatalogError::Conflict(message) => Self {
+                status: StatusCode::CONFLICT,
+                message,
+            },
+            CatalogError::Unavailable(error) => {
+                tracing::error!("dependency unavailable: {error}");
+                Self {
+                    status: StatusCode::SERVICE_UNAVAILABLE,
+                    message: "try again later".into(),
+                }
+            }
             CatalogError::Persistence(error) => {
                 tracing::error!("database error: {error}");
                 Self {

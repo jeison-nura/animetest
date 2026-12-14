@@ -4,6 +4,8 @@ use std::env;
 pub struct Config {
     pub port: u16,
     pub database_url: String,
+    pub auth_service_url: String,
+    pub service_role_token: String,
 }
 
 #[derive(Debug)]
@@ -16,8 +18,9 @@ impl Config {
                 .ok()
                 .and_then(|port| port.parse().ok())
                 .unwrap_or(8082),
-            database_url: env::var("DATABASE_URL")
-                .unwrap_or_default(),
+            database_url: env::var("DATABASE_URL").unwrap_or_default(),
+            auth_service_url: env::var("AUTH_SERVICE_URL").unwrap_or_default(),
+            service_role_token: env::var("SERVICE_ROLE_TOKEN").unwrap_or_default(),
         }
     }
 
@@ -27,6 +30,11 @@ impl Config {
         }
         if self.database_url.is_empty() {
             return Err(ConfigError("DATABASE_URL is required".into()));
+        }
+        if self.auth_service_url.is_empty() || self.service_role_token.is_empty() {
+            return Err(ConfigError(
+                "AUTH_SERVICE_URL and SERVICE_ROLE_TOKEN are required".into(),
+            ));
         }
         Ok(())
     }
@@ -41,6 +49,8 @@ mod tests {
         let config = Config {
             port: 0,
             database_url: "postgres://localhost/catalog".into(),
+            auth_service_url: "http://auth".into(),
+            service_role_token: "t".into(),
         };
 
         assert!(config.validate().is_err());
@@ -51,6 +61,8 @@ mod tests {
         let config = Config {
             port: 8082,
             database_url: String::new(),
+            auth_service_url: "http://auth".into(),
+            service_role_token: "t".into(),
         };
 
         assert!(config.validate().is_err());
@@ -61,6 +73,8 @@ mod tests {
         let config = Config {
             port: 8082,
             database_url: "postgres://localhost/catalog".into(),
+            auth_service_url: "http://auth".into(),
+            service_role_token: "t".into(),
         };
 
         assert!(config.validate().is_ok());

@@ -131,9 +131,13 @@ Límite: NATS descarta duplicados durante 2 minutos; si el relé cae tras public
 y vuelve más tarde, el evento llega dos veces. Los consumidores de 5.3 y 5.4
 deben ser idempotentes.
 
-- [ ] **5.2 Alta de títulos en Catalog**
+- [x] **5.2 Alta de títulos en Catalog**
   Endpoints de admin para crear y editar títulos, episodios y capítulos.
   *Hecho cuando:* tests de Rust cubren validación y permisos.
+
+Ruling: los títulos los carga un admin a mano (`POST`/`PUT /catalog/entries`);
+episodios y capítulos siguen siendo un número del título. No hay borrado ni
+pantalla en la web.
 - [ ] **5.3 Disponibilidad en Catalog**
   Consumir `source.ready` y `source.taken_down` para saber qué episodios tienen
   fuentes.

@@ -1,11 +1,16 @@
 use std::collections::HashMap;
 
 use futures_util::future::BoxFuture;
-use sea_orm::sea_query::{extension::postgres::PgExpr, Expr};
-use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter, QueryOrder, QuerySelect};
+use sea_orm::sea_query::{extension::postgres::PgExpr, Expr, OnConflict};
+use sea_orm::{
+    ActiveModelTrait, ActiveValue::NotSet, ActiveValue::Set, ColumnTrait, DatabaseConnection,
+    EntityTrait, QueryFilter, QueryOrder, QuerySelect, SqlErr, TransactionTrait,
+};
 
-use crate::app::CatalogRepository;
-use crate::domain::{CatalogEntry, CatalogError, EntryKind, HeroSlide, Pagination, Palette};
+use crate::app::{CatalogRepository, EntryStore};
+use crate::domain::{
+    CatalogEntry, CatalogError, EntryInput, EntryKind, HeroSlide, Pagination, Palette,
+};
 use crate::infrastructure::postgres::entities::{entries, entry_genres, genres, hero_slides};
 
 pub struct PostgresCatalogRepo {
@@ -208,6 +213,88 @@ impl CatalogRepository for PostgresCatalogRepo {
     }
 }
 
+impl PostgresCatalogRepo {
+    async fn write(&self, id: Option<i64>, input: EntryInput) -> Result<i64, CatalogError> {
+        let transaction = self.db.begin().await.map_err(persistence_error)?;
+        let row = entries::ActiveModel {
+            id: id.map_or(NotSet, Set),
+            kind: Set(input.kind.as_str().to_owned()),
+            slug: Set(input.slug),
+            title: Set(input.title),
+            description: Set(input.description),
+            year: Set(input.year),
+            rating: Set(input.rating),
+            episode_count: Set(input.episodes),
+            chapter_count: Set(input.chapters),
+            color: Set(input.color),
+            is_new: Set(input.is_new),
+            related_id: Set(input.related_id),
+        };
+        let saved = match id {
+            Some(_) => row.update(&transaction).await,
+            None => row.insert(&transaction).await,
+        };
+        // The slug is the only unique column a caller controls.
+        let id = saved
+            .map_err(|error| match (error.sql_err(), error) {
+                (Some(SqlErr::UniqueConstraintViolation(_)), _) => {
+                    CatalogError::Conflict("slug is already used".into())
+                }
+                (_, sea_orm::DbErr::RecordNotUpdated) => CatalogError::NotFound,
+                (_, error) => persistence_error(error),
+            })?
+            .id;
+
+        entry_genres::Entity::delete_many()
+            .filter(entry_genres::Column::EntryId.eq(id))
+            .exec(&transaction)
+            .await
+            .map_err(persistence_error)?;
+        if !input.genres.is_empty() {
+            let new_genres = input.genres.iter().map(|name| genres::ActiveModel {
+                id: NotSet,
+                name: Set(name.clone()),
+            });
+            genres::Entity::insert_many(new_genres)
+                .on_conflict(
+                    OnConflict::column(genres::Column::Name)
+                        .do_nothing()
+                        .to_owned(),
+                )
+                .exec_without_returning(&transaction)
+                .await
+                .map_err(persistence_error)?;
+            let links = genres::Entity::find()
+                .filter(genres::Column::Name.is_in(input.genres))
+                .all(&transaction)
+                .await
+                .map_err(persistence_error)?
+                .into_iter()
+                .map(|genre| entry_genres::ActiveModel {
+                    entry_id: Set(id),
+                    genre_id: Set(genre.id),
+                });
+            entry_genres::Entity::insert_many(links)
+                .exec_without_returning(&transaction)
+                .await
+                .map_err(persistence_error)?;
+        }
+
+        transaction.commit().await.map_err(persistence_error)?;
+        Ok(id)
+    }
+}
+
+impl EntryStore for PostgresCatalogRepo {
+    fn find(&self, id: i64) -> BoxFuture<'_, Result<Option<CatalogEntry>, CatalogError>> {
+        CatalogRepository::entry(self, id)
+    }
+
+    fn save(&self, id: Option<i64>, input: EntryInput) -> BoxFuture<'_, Result<i64, CatalogError>> {
+        Box::pin(self.write(id, input))
+    }
+}
+
 fn to_domain_entry(
     row: entries::Model,
     genres_by_entry: &HashMap<i64, Vec<String>>,
@@ -291,6 +378,55 @@ mod tests {
         assert!(matches!(
             to_domain_entry(model, &HashMap::new()),
             Err(CatalogError::InvalidInput(_))
+        ));
+    }
+
+    // Runs against an empty database: CATALOG_TEST_DATABASE_URL=postgres://...
+    #[tokio::test]
+    async fn saves_entries_with_their_genres() {
+        let Ok(url) = std::env::var("CATALOG_TEST_DATABASE_URL") else {
+            return;
+        };
+        if url.is_empty() {
+            return;
+        }
+        let pool = sqlx::postgres::PgPool::connect(&url).await.unwrap();
+        sqlx::migrate!("./migrations").run(&pool).await.unwrap();
+        let repo = PostgresCatalogRepo::new(
+            sea_orm::SqlxPostgresConnector::from_sqlx_postgres_pool(pool),
+        );
+
+        let slug = format!(
+            "test-{}",
+            std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos()
+        );
+        let mut input: EntryInput = serde_json::from_value(serde_json::json!({
+            "kind": "anime", "slug": slug, "title": "Test", "year": 2024, "rating": 8.5,
+            "episodes": 12, "color": "#123456", "genres": ["Action", "Brand New Genre"]
+        }))
+        .unwrap();
+
+        let id = repo.save(None, input.clone()).await.unwrap();
+        let entry = repo.find(id).await.unwrap().unwrap();
+        assert_eq!(entry.genres, vec!["Action", "Brand New Genre"]);
+        assert!(matches!(
+            repo.save(None, input.clone()).await,
+            Err(CatalogError::Conflict(_))
+        ));
+
+        input.title = "Renamed".into();
+        input.genres = vec!["Drama".into()];
+        repo.save(Some(id), input.clone()).await.unwrap();
+        let entry = repo.find(id).await.unwrap().unwrap();
+        assert_eq!(
+            (entry.title.as_str(), entry.genres),
+            ("Renamed", vec!["Drama".to_owned()])
+        );
+
+        input.slug.push_str("-gone");
+        assert!(matches!(
+            repo.save(Some(-1), input).await,
+            Err(CatalogError::NotFound)
         ));
     }
 }

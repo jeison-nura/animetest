@@ -1,3 +1,4 @@
+mod admin;
 mod entry;
 mod hero_slides;
 mod search;
@@ -8,6 +9,7 @@ mod trending;
 use crate::domain::{CatalogEntry, CatalogError, EntryKind, HeroSlide, Pagination};
 use futures_util::future::BoxFuture;
 
+pub use admin::{save_entry, EntryStore, RoleChecker};
 pub use entry::{get_entries, get_entry};
 pub use hero_slides::get_hero_slides;
 pub use search::search_catalog;

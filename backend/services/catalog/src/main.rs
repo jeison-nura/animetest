@@ -9,6 +9,7 @@ use sea_orm::SqlxPostgresConnector;
 use sqlx::postgres::PgPoolOptions;
 
 use crate::config::Config;
+use crate::infrastructure::auth_roles::AuthRoles;
 use crate::infrastructure::http::{router, AppState};
 use crate::infrastructure::postgres::PostgresCatalogRepo;
 
@@ -41,8 +42,13 @@ async fn main() {
     // SeaORM runs on the pool the migrations used.
     let db = SqlxPostgresConnector::from_sqlx_postgres_pool(pool);
 
+    let repository = Arc::new(PostgresCatalogRepo::new(db));
+    let roles = AuthRoles::new(&config.auth_service_url, &config.service_role_token)
+        .expect("http client failed");
     let state = AppState {
-        repository: Arc::new(PostgresCatalogRepo::new(db)),
+        repository: repository.clone(),
+        store: repository,
+        roles: Arc::new(roles),
     };
 
     let address = format!("0.0.0.0:{}", config.port);
