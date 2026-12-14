@@ -159,4 +159,11 @@ Pendiente de decidir: el límite de 120 peticiones por minuto es bajo (RATE_LIMI
   *Hecho cuando:* todos los tests siguen en verde y `grep` no encuentra
   referencias a lo borrado.
 
+**4.1:** workflow escrito, validado con actionlint y ensayado en Linux. Falta verlo
+en un PR real en GitHub para marcarla.
+
+**Verificación final:** Go (con -race e integración), Rust, web y E2E en verde; clon
+limpio con `make up && make smoke`; recorrido en navegador y cierre de sesión contra
+el stack real.
+
 **Checkpoint final:** verificación global de `tasks/plan.md` en verde.
