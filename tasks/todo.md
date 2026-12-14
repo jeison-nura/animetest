@@ -94,6 +94,10 @@ Los 401 al recargar son esperados (el token solo vive en memoria y se renueva).
   *Hecho cuando:* tests con repositorio que falla devuelven 503 y no borran la
   cookie.
 
+**Fase 2 verificada:** tests de Go, Rust y web en verde; en el stack real: registro
+inválido 422, intento 11 de login 429, base de datos caída 503 sin borrar la cookie.
+Pendiente: recorrido en navegador.
+
 ## Fase 3 — Robustez
 
 - [ ] **3.1 Refresh coordinado entre pestañas** [5]
