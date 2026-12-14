@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 
+import { VideoPlayer } from "@features/playback";
 import { ApiError } from "@shared/api";
 import { useAsyncData } from "@/shared/lib/use-async-data";
 import { AsyncError, Button, PageLoader, Textarea } from "@/shared/ui";
@@ -99,6 +100,8 @@ type SourceRowProps = {
 function SourceRow({ item, status, onDecide }: SourceRowProps) {
   const [withReason, setWithReason] = useState<"reject" | "takedown" | null>(null);
   const [reason, setReason] = useState("");
+  const [previewing, setPreviewing] = useState(false);
+  const canPreview = item.status === "ready" && (item.format === "hls" || item.format === "mp4");
 
   return (
     <li className="flex flex-col gap-3 rounded-xl border border-line-strong bg-card p-4">
@@ -122,6 +125,15 @@ function SourceRow({ item, status, onDecide }: SourceRowProps) {
         )}
         {item.reviewReason && <p className="text-xs text-ink-soft">Reason: {item.reviewReason}</p>}
       </div>
+
+      {canPreview &&
+        (previewing ? (
+          <VideoPlayer sourceId={item.id} title={`Preview of ${item.providerName ?? "source"}`} />
+        ) : (
+          <Button size="sm" variant="secondary" className="self-start" onClick={() => setPreviewing(true)}>
+            Preview
+          </Button>
+        ))}
 
       {withReason ? (
         <div className="flex flex-col gap-2">

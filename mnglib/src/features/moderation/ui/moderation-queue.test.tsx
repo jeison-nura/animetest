@@ -7,6 +7,9 @@ import { ApiError } from "@shared/api";
 const { list, decide } = vi.hoisted(() => ({ list: vi.fn(), decide: vi.fn() }));
 
 vi.mock("../api/moderation-api", () => ({ moderationApi: { list, decide } }));
+vi.mock("@features/playback", () => ({
+  VideoPlayer: ({ sourceId }: { sourceId: number }) => <p>preview {sourceId}</p>,
+}));
 
 import { ModerationQueue } from "./moderation-queue";
 
@@ -66,6 +69,12 @@ it("explains a refused decision", async () => {
   render(<ModerationQueue />);
   await userEvent.setup().click(await screen.findByRole("button", { name: "Approve" }));
   expect((await screen.findByRole("alert")).textContent).toContain("changed");
+});
+
+it("lets the admin watch a video before deciding", async () => {
+  render(<ModerationQueue />);
+  await userEvent.setup().click(await screen.findByRole("button", { name: "Preview" }));
+  expect(screen.getByText("preview 7")).toBeTruthy();
 });
 
 it("tells a non-admin they cannot moderate", async () => {

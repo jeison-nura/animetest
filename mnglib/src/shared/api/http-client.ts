@@ -41,6 +41,11 @@ export function isMockMode(): boolean {
   return API_BASE_URL === "";
 }
 
+/** Absolute address of an API path, for code that cannot go through `http`. */
+export function apiUrl(path: string): string {
+  return new URL(`${API_BASE_URL}${path}`, window.location.origin).href;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly payload: unknown;

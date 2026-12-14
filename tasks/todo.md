@@ -73,21 +73,29 @@ Pendiente para 3.1: el admin debe poder previsualizar el video antes de aprobar.
 
 ## Fase 3 — Video de punta a punta
 
-- [ ] **3.1 Concesión de reproducción**
+- [x] **3.1 Concesión de reproducción**
   `GET /sources/media/{id}/stream` devuelve la playlist maestra; las de cada
   variante se piden a Content y salen reescritas con cada segmento firmado
   (TTL corto). Fuentes no visibles: 404.
   *Hecho cuando:* tests con la salida real del worker comprueban que cada
   segmento va firmado y que una fuente retirada deja de responder.
-- [ ] **3.2 Selector de episodio y proveedor en la web**
+- [x] **3.2 Selector de episodio y proveedor en la web**
   `/watch/[id]`: episodios reales, proveedores A–Z con el primero por defecto,
   estados sin fuente / procesando / error.
   *Hecho cuando:* tests de componente cubren cada estado.
-- [ ] **3.3 Reproductor HLS**
+- [x] **3.3 Reproductor HLS**
   `hls.js` (o HLS nativo en Safari) con la URL de 3.1; guardar el progreso en
   Activity.
   *Hecho cuando:* E2E: subir, aprobar, reproducir desde almacenamiento privado
   y retomar en otra sesión.
+
+Ruling: las playlists exigen JWT y el reproductor usa `hls.js` en todos los
+navegadores, sin HLS nativo; así no hay una ruta pública nueva. iOS anterior a
+17.1 no reproduce.
+Ruling: sin estado "procesando" para el usuario, porque solo se listan fuentes
+listas y aprobadas.
+Límite: tras retirar una fuente, los segmentos ya firmados valen hasta
+`PRESIGN_TTL` (1 h).
 
 ## Fase 4 — Manga de punta a punta
 

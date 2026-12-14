@@ -1,20 +1,14 @@
 "use client";
 
-import { useState } from "react";
-
 import { cn } from "@/shared/lib/cn";
-
-const MAX_VISIBLE_EPISODES = 24;
 
 type EpisodeListProps = {
   total: number;
-  current?: number;
+  current: number;
+  onSelect: (episode: number) => void;
 };
 
-function EpisodeList({ total, current = 1 }: EpisodeListProps) {
-  const [selected, setSelected] = useState(current);
-  const visibleEpisodes = Math.min(total, MAX_VISIBLE_EPISODES);
-
+function EpisodeList({ total, current, onSelect }: EpisodeListProps) {
   return (
     <section
       aria-label="Episodes"
@@ -26,18 +20,18 @@ function EpisodeList({ total, current = 1 }: EpisodeListProps) {
           {total} total
         </span>
       </h3>
-      <div className="flex flex-wrap gap-2">
-        {Array.from({ length: visibleEpisodes }, (_, index) => {
-          const episodeNumber = index + 1;
-          const isActive = episodeNumber === selected;
+      <div className="flex max-h-80 flex-wrap gap-2 overflow-y-auto">
+        {Array.from({ length: total }, (_, index) => {
+          const episode = index + 1;
+          const isActive = episode === current;
 
           return (
             <button
-              key={episodeNumber}
+              key={episode}
               type="button"
               aria-pressed={isActive}
-              aria-label={`Episode ${episodeNumber}`}
-              onClick={() => setSelected(episodeNumber)}
+              aria-label={`Episode ${episode}`}
+              onClick={() => onSelect(episode)}
               className={cn(
                 "flex size-9 items-center justify-center rounded-lg border text-xs font-semibold transition-colors duration-200",
                 isActive
@@ -45,16 +39,11 @@ function EpisodeList({ total, current = 1 }: EpisodeListProps) {
                   : "border-line-strong bg-line text-ink-muted hover:border-brand/40 hover:text-ink"
               )}
             >
-              {episodeNumber}
+              {episode}
             </button>
           );
         })}
       </div>
-      {total > MAX_VISIBLE_EPISODES && (
-        <p className="mt-3 text-[10px] text-ink-ghost">
-          Showing first {MAX_VISIBLE_EPISODES} of {total} episodes
-        </p>
-      )}
     </section>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
@@ -11,24 +11,27 @@ import {
   CommentsSection,
   EpisodeRating,
 } from "@features/episode-interactions";
-import { EpisodeList } from "@widgets/episode-list";
-import { VideoPlayer } from "@widgets/video-player";
+import { EpisodeList, EpisodePlayer, playbackApi } from "@features/playback";
 import { useAsyncData } from "@/shared/lib/use-async-data";
 import { AsyncError, PageLoader } from "@/shared/ui";
 
-const EPISODE_NUMBER = 1;
+// Comments are still sample data, not tied to an episode.
+const COMMENTS_EPISODE = 1;
 
 function WatchView({ id }: { id: number }) {
   const router = useRouter();
+  const [picked, setPicked] = useState<number | null>(null);
   const { data, isLoading, error, refetch } = useAsyncData(
     useCallback(async () => {
       const entry = await catalogApi.getCatalogEntry(id);
       if (!entry) return { entry: null };
-      const [related, comments] = await Promise.all([
+      const [related, comments, resume] = await Promise.all([
         entry.relatedId ? catalogApi.getCatalogEntry(entry.relatedId) : null,
-        commentsApi.getEpisodeComments(EPISODE_NUMBER),
+        commentsApi.getEpisodeComments(COMMENTS_EPISODE),
+        // Losing the saved position must not stop playback.
+        playbackApi.getResume(id).catch(() => null),
       ]);
-      return { entry, related, comments };
+      return { entry, related, comments, resume };
     }, [id])
   );
 
@@ -49,8 +52,9 @@ function WatchView({ id }: { id: number }) {
     return <p className="p-10 text-center text-sm text-ink-muted">This title does not exist.</p>;
   }
 
-  const { entry, related, comments } = data;
+  const { entry, related, comments, resume } = data;
   if ("chapters" in entry) return <PageLoader />;
+  const episode = picked ?? Math.min(resume?.episode ?? 1, entry.episodes);
 
   return (
     <div className="min-h-screen bg-night">
@@ -64,14 +68,20 @@ function WatchView({ id }: { id: number }) {
         </Link>
         <div>
           <h1 className="font-display text-lg font-bold text-white">
-            Episode {EPISODE_NUMBER}
+            Episode {episode}
           </h1>
-          <p className="text-xs text-ink-faint">{entry.title} · Subbed</p>
+          <p className="text-xs text-ink-faint">{entry.title}</p>
         </div>
       </header>
 
       <div className="mx-auto max-w-5xl px-6 pb-10">
-        <VideoPlayer title={entry.title} accentColor={entry.color} />
+        <EpisodePlayer
+          key={episode}
+          entryId={id}
+          episode={episode}
+          title={`${entry.title}, episode ${episode}`}
+          startAtPercent={resume?.episode === episode ? resume.progress : 0}
+        />
 
         <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_300px]">
           <div className="min-w-0 space-y-8">
@@ -85,7 +95,7 @@ function WatchView({ id }: { id: number }) {
           </div>
 
           <div className="space-y-6">
-            <EpisodeList total={entry.episodes} />
+            <EpisodeList total={entry.episodes} current={episode} onSelect={setPicked} />
             {related && <RelatedAdaptationSection related={related} />}
           </div>
         </div>
