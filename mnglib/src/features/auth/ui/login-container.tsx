@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
+import { ApiError } from "@shared/api";
+
 import { authApi } from "../api/auth-api";
 import { LoginForm, type LoginFormData } from "./login-form";
 
@@ -16,8 +18,12 @@ function LoginContainer() {
     try {
       await authApi.login(data.email, data.password);
       router.replace("/home");
-    } catch {
-      setError("Invalid email or password. Please try again.");
+    } catch (apiError) {
+      setError(
+        apiError instanceof ApiError && apiError.status === 429
+          ? "Too many attempts. Try again in a few minutes."
+          : "Invalid email or password. Please try again."
+      );
     }
   }
 

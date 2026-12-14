@@ -96,6 +96,10 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	}
 
 	pair, err := h.service.Login(r.Context(), req.Email, req.Password)
+	if errors.Is(err, domain.ErrTooManyAttempts) {
+		writeError(w, http.StatusTooManyRequests, "too_many_attempts", "too many attempts, try again later")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "invalid email or password")
 		return

@@ -124,6 +124,10 @@ func (h *BrowserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pair, err := h.sessions.Login(r.Context(), request.Email, request.Password)
+	if errors.Is(err, domain.ErrTooManyAttempts) {
+		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
+		return
+	}
 	if err != nil {
 		http.Error(w, "invalid credentials", http.StatusUnauthorized)
 		return

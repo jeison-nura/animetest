@@ -20,10 +20,19 @@ import (
 	"mnglib/auth/internal/domain"
 )
 
-type Argon2Hasher struct{}
+// Argon2Hasher runs at most maxConcurrentHashes at once; each uses argonMemory.
+type Argon2Hasher struct{ slots chan struct{} }
+
+const maxConcurrentHashes = 4
 
 func NewArgon2Hasher() *Argon2Hasher {
-	return &Argon2Hasher{}
+	return &Argon2Hasher{slots: make(chan struct{}, maxConcurrentHashes)}
+}
+
+func (h *Argon2Hasher) derive(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) []byte {
+	h.slots <- struct{}{}
+	defer func() { <-h.slots }()
+	return argon2.IDKey(password, salt, time, memory, threads, keyLen)
 }
 
 const (
@@ -40,7 +49,7 @@ func (h *Argon2Hasher) Hash(password string) (string, error) {
 		return "", err
 	}
 
-	key := argon2.IDKey([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	key := h.derive([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
 
 	return fmt.Sprintf(
 		"argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
@@ -84,7 +93,7 @@ func (h *Argon2Hasher) Verify(password, encoded string) bool {
 		return false
 	}
 
-	actual := argon2.IDKey([]byte(password), salt, time, memory, threads, uint32(len(expected)))
+	actual := h.derive([]byte(password), salt, time, memory, threads, uint32(len(expected)))
 
 	return subtle.ConstantTimeCompare(actual, expected) == 1
 }

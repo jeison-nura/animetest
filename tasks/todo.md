@@ -72,7 +72,7 @@ Los 401 al recargar son esperados (el token solo vive en memoria y se renueva).
   *Hecho cuando:* un test con un objeto mayor que el límite devuelve 422 y no
   publica en NATS.
 
-- [ ] **2.3 Proteger el login** [10]
+- [x] **2.3 Proteger el login** [10]
   Auth: semáforo que limite las verificaciones argon2 simultáneas y un límite
   de intentos por email (ventana deslizante en memoria o en Postgres).
   *Hecho cuando:* tests demuestran que el intento N+1 devuelve 429 y que más

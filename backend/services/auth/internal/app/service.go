@@ -55,6 +55,7 @@ type Service struct {
 	accessTTL  time.Duration
 	refreshTTL time.Duration
 	now        func() time.Time
+	logins     *loginLimiter
 }
 
 func NewService(
@@ -73,6 +74,7 @@ func NewService(
 		accessTTL:  accessTTL,
 		refreshTTL: refreshTTL,
 		now:        time.Now,
+		logins:     newLoginLimiter(),
 	}
 }
 
@@ -97,7 +99,12 @@ func (s *Service) Register(ctx context.Context, email, username, password string
 }
 
 func (s *Service) Login(ctx context.Context, email, password string) (domain.TokenPair, error) {
-	user, err := s.users.GetByEmail(ctx, normalizeEmail(email))
+	email = normalizeEmail(email)
+	if !s.logins.reserve(email, s.now()) {
+		return domain.TokenPair{}, domain.ErrTooManyAttempts
+	}
+
+	user, err := s.users.GetByEmail(ctx, email)
 	if err != nil || user == nil {
 		return domain.TokenPair{}, domain.ErrInvalidCredentials
 	}
@@ -105,6 +112,7 @@ func (s *Service) Login(ctx context.Context, email, password string) (domain.Tok
 	if !s.hasher.Verify(password, user.PasswordHash) {
 		return domain.TokenPair{}, domain.ErrInvalidCredentials
 	}
+	s.logins.reset(email)
 
 	return s.issuePair(ctx, s.refresh, user)
 }
