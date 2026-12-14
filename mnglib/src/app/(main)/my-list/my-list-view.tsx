@@ -5,7 +5,7 @@ import { useCallback } from "react";
 import { userApi } from "@entities/user";
 import { useAsyncData } from "@/shared/lib/use-async-data";
 import { AsyncError, PageLoader } from "@/shared/ui";
-import { MyListView } from "@widgets/my-list";
+import { MyListView } from "@features/my-list";
 
 function MyListPageView() {
   const { data, isLoading, error, refetch } = useAsyncData(

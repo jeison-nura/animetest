@@ -10,10 +10,13 @@ import {
 import { StatusBadge, type UserListEntry } from "@entities/user";
 import { cn } from "@/shared/lib/cn";
 
+import { MyListButton } from "./my-list-button";
+
 const FILTERS = [
   { key: "all", label: "All" },
   { key: "completed", label: "Completed" },
   { key: "inProgress", label: "In Progress" },
+  { key: "planned", label: "Planned" },
 ] as const;
 
 type ListFilter = (typeof FILTERS)[number]["key"];
@@ -39,6 +42,13 @@ function MyListSection({ title, items }: MyListSectionProps) {
               key={item.entry.id}
               entry={item.entry}
               statusBadge={<StatusBadge status={item.status} />}
+              action={
+                <MyListButton
+                  catalogId={item.entry.id}
+                  kind={"chapters" in item.entry ? "manga" : "anime"}
+                  title={item.entry.title}
+                />
+              }
             />
           ))}
         </div>

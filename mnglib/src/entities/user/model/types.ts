@@ -55,7 +55,7 @@ export interface UserProfileSettings {
   country: string;
 }
 
-export type ListStatus = "completed" | "inProgress";
+export type ListStatus = "completed" | "inProgress" | "planned";
 
 export interface UserListEntry<TEntry = CatalogEntry> {
   entry: TEntry;

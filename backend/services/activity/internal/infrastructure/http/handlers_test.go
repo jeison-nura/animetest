@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"testing"
 	"time"
 
@@ -15,6 +16,12 @@ type mockRepo struct {
 	listResult []domain.ListEntry
 	listErr    error
 	upsertErr  error
+	removed    string
+}
+
+func (m *mockRepo) RemoveFromList(_ context.Context, userID string, catalogID int64) error {
+	m.removed = userID + ":" + strconv.FormatInt(catalogID, 10)
+	return nil
 }
 
 func (m *mockRepo) ListAnime(ctx context.Context, userID string) ([]domain.ListEntry, error) {

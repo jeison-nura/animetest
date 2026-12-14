@@ -11,6 +11,7 @@ type Repo interface {
 	ListAnime(ctx context.Context, userID string) ([]domain.ListEntry, error)
 	ListManga(ctx context.Context, userID string) ([]domain.ListEntry, error)
 	UpsertListStatus(ctx context.Context, userID string, catalogID int64, kind string, status domain.ListStatus) error
+	RemoveFromList(ctx context.Context, userID string, catalogID int64) error
 	UpsertProgress(ctx context.Context, userID string, progress domain.Progress) error
 	RecentActivity(ctx context.Context, userID string, limit int) ([]domain.ActivityItem, error)
 	WatchHistory(ctx context.Context, userID string) ([]domain.ActivityItem, error)

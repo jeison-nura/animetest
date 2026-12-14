@@ -6,12 +6,19 @@ import {
   catalogApi,
   ContinueWatchingCard,
   MediaCard,
+  type CatalogEntry,
 } from "@entities/catalog";
 import { ApiError } from "@shared/api";
 import { useAsyncData } from "@/shared/lib/use-async-data";
 import { AsyncError, PageLoader } from "@/shared/ui";
 import { ContentRow } from "@widgets/content-row";
-import { HeroCarousel } from "@widgets/hero-carousel";
+import { HeroCarousel } from "@features/home";
+import { MyListButton } from "@features/my-list";
+
+function saveButton(entry: CatalogEntry) {
+  const kind = "chapters" in entry ? "manga" : "anime";
+  return <MyListButton catalogId={entry.id} kind={kind} title={entry.title} />;
+}
 
 function HomeView() {
   const { data, isLoading, error, refetch } = useAsyncData(
@@ -55,19 +62,19 @@ function HomeView() {
 
         <ContentRow title="Top Picks For You">
           {data.topPicks.map((entry) => (
-            <MediaCard key={entry.id} entry={entry} />
+            <MediaCard key={entry.id} entry={entry} action={saveButton(entry)} />
           ))}
         </ContentRow>
 
         <ContentRow title="Trending Now">
           {data.trending.map((entry) => (
-            <MediaCard key={entry.id} entry={entry} />
+            <MediaCard key={entry.id} entry={entry} action={saveButton(entry)} />
           ))}
         </ContentRow>
 
         <ContentRow title="Top Manga">
           {data.topManga.map((entry) => (
-            <MediaCard key={entry.id} entry={entry} />
+            <MediaCard key={entry.id} entry={entry} action={saveButton(entry)} />
           ))}
         </ContentRow>
       </div>

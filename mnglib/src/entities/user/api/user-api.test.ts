@@ -32,12 +32,16 @@ describe("real backend contract", () => {
         { catalogId: 1, status: "completed" },
         { catalogId: 99, status: "inProgress" },
         { catalogId: 1, status: "planned" },
+        { catalogId: 1, status: "dropped" },
       ],
       "/catalog/entries?ids=1%2C99": [anime],
     });
     const { userApi } = await import("./user-api");
 
-    await expect(userApi.getMyAnimeList()).resolves.toEqual([{ entry: anime, status: "completed" }]);
+    await expect(userApi.getMyAnimeList()).resolves.toEqual([
+      { entry: anime, status: "completed" },
+      { entry: anime, status: "planned" },
+    ]);
   });
 
   it("does not ask the catalog for an empty list", async () => {

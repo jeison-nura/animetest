@@ -26,7 +26,7 @@ async function getList<TEntry extends CatalogEntry>(
   return rows.flatMap((row) => {
     const entry = entries.get(row.catalogId) as TEntry | undefined;
     const { status } = row;
-    if (!entry || (status !== "completed" && status !== "inProgress")) return [];
+    if (!entry || (status !== "completed" && status !== "inProgress" && status !== "planned")) return [];
     return { entry, status };
   });
 }

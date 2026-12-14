@@ -3,16 +3,15 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  CheckIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ClockIcon,
   PlayIcon,
-  PlusIcon,
   StarIcon,
 } from "lucide-react";
 
 import type { HeroSlide } from "@entities/catalog";
+import { MyListButton } from "@features/my-list";
 
 type HeroCarouselProps = {
   slides: HeroSlide[];
@@ -20,7 +19,6 @@ type HeroCarouselProps = {
 
 function HeroCarousel({ slides }: HeroCarouselProps) {
   const [current, setCurrent] = useState(0);
-  const [savedIds, setSavedIds] = useState<number[]>([]);
 
   if (slides.length === 0) {
     return null;
@@ -28,15 +26,10 @@ function HeroCarousel({ slides }: HeroCarouselProps) {
 
   const slide = slides[current];
   const { palette } = slide;
-  const isSaved = savedIds.includes(slide.id);
 
   const goToPrev = () =>
     setCurrent((index) => (index - 1 + slides.length) % slides.length);
   const goToNext = () => setCurrent((index) => (index + 1) % slides.length);
-  const toggleSave = () =>
-    setSavedIds((ids) =>
-      isSaved ? ids.filter((id) => id !== slide.id) : [...ids, slide.id]
-    );
 
   return (
     <div
@@ -148,15 +141,13 @@ function HeroCarousel({ slides }: HeroCarouselProps) {
           >
             <PlayIcon size={16} fill="white" /> Watch Now
           </Link>
-          <button
-            type="button"
-            onClick={toggleSave}
-            aria-pressed={isSaved}
-            className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.07] px-6 py-3 font-display text-sm font-semibold text-white transition-colors duration-200 hover:bg-white/10"
-          >
-            {isSaved ? <CheckIcon size={15} /> : <PlusIcon size={15} />}
-            {isSaved ? "In My List" : "Add to List"}
-          </button>
+          <MyListButton
+            key={slide.catalogId}
+            catalogId={slide.catalogId}
+            kind="anime"
+            title={slide.title}
+            variant="hero"
+          />
         </div>
       </div>
 

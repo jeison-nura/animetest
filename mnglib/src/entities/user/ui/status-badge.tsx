@@ -6,6 +6,7 @@ const STATUS_CONFIG: Record<ListStatus, { label: string; className: string }> =
   {
     completed: { label: "Completed", className: "bg-emerald-600 text-white" },
     inProgress: { label: "In Progress", className: "bg-blue-600 text-white" },
+    planned: { label: "Planned", className: "bg-violet-600 text-white" },
   };
 
 type StatusBadgeProps = {

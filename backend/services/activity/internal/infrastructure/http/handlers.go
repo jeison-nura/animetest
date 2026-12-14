@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"time"
 
 	"mnglib/activity/internal/app"
@@ -109,6 +110,20 @@ func (h *Handler) UpsertList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// RemoveFromList succeeds also when the title was not listed.
+func (h *Handler) RemoveFromList(w http.ResponseWriter, r *http.Request) {
+	catalogID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || catalogID <= 0 {
+		writeError(w, http.StatusUnprocessableEntity, "a positive catalogId is required")
+		return
+	}
+	if err := h.repo.RemoveFromList(r.Context(), UserIDFrom(r.Context()), catalogID); err != nil {
+		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

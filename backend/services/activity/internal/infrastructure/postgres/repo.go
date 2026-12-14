@@ -83,6 +83,15 @@ func (r *Repo) UpsertListStatus(ctx context.Context, userID string, catalogID in
 	return nil
 }
 
+func (r *Repo) RemoveFromList(ctx context.Context, userID string, catalogID int64) error {
+	err := r.db.WithContext(ctx).
+		Exec("DELETE FROM user_lists WHERE user_id = ? AND catalog_id = ?", userID, catalogID).Error
+	if err != nil {
+		return fmt.Errorf("remove from list: %w", err)
+	}
+	return nil
+}
+
 func (r *Repo) UpsertProgress(ctx context.Context, userID string, p domain.Progress) error {
 	record := struct {
 		UserID    string    `gorm:"column:user_id"`

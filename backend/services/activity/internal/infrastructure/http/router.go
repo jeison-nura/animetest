@@ -10,6 +10,7 @@ func NewRouter(handler *Handler) *Router {
 	mux.HandleFunc("GET /me/lists/anime", handler.ListAnime)
 	mux.HandleFunc("GET /me/lists/manga", handler.ListManga)
 	mux.HandleFunc("POST /me/lists", handler.UpsertList)
+	mux.HandleFunc("DELETE /me/lists/{id}", handler.RemoveFromList)
 	mux.HandleFunc("POST /me/progress", handler.UpsertProgress)
 	mux.HandleFunc("GET /me/activity/recent", handler.RecentActivity)
 	mux.HandleFunc("GET /me/activity/history", handler.WatchHistory)
