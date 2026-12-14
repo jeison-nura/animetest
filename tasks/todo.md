@@ -147,7 +147,7 @@ Pendiente de decidir: el límite de 120 peticiones por minuto es bajo (RATE_LIMI
   *Hecho cuando:* desde un clon limpio, siguiendo solo el README,
   `make up && make smoke` funciona.
 
-- [ ] **4.3 Limpieza de código** [17]
+- [x] **4.3 Limpieza de código** [17]
   - Activity: borrar los casos de uso que solo reenvían; handlers llaman al
     repo directamente.
   - Catalog: una sola conexión (SeaORM con `sea-orm-migration`, o sqlx para
