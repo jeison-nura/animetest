@@ -25,8 +25,12 @@ import (
 
 type integrationHasher struct{}
 
-func (integrationHasher) Hash(string) (string, error) { return "hashed", nil }
-func (integrationHasher) Verify(string, string) bool  { return true }
+func (integrationHasher) Hash(context.Context, string) (string, error) {
+	return "hashed", nil
+}
+func (integrationHasher) Verify(context.Context, string, string) (bool, error) {
+	return true, nil
+}
 
 type integrationIssuer struct{}
 
