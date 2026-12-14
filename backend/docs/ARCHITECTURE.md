@@ -260,7 +260,26 @@ backend/
     adr/                    # decision records puntuales
 ```
 
-Cada servicio (hexagonal): `cmd/` (entrypoint) + `internal/domain` (entidades y reglas) + `internal/app` (casos de uso) + `internal/adapters` (http, persistence, events) + `migrations/`.
+Cada servicio (DDD + hexagonal):
+
+```text
+services/<service>/
+  cmd/<service>/               # composition root: construct concrete adapters
+  internal/
+    domain/                    # entities, value objects, invariants and errors
+    app/                       # use cases and the ports they require
+    infrastructure/            # HTTP, Postgres repositories, NATS, storage, config
+  migrations/
+```
+
+Las dependencias apuntan hacia adentro: `infrastructure → app → domain`.
+Los puertos de repositorio pertenecen a `app` (la capa que los necesita) y sus
+implementaciones viven en `infrastructure`. Los handlers HTTP solo traducen
+requests/responses y delegan en casos de uso; `cmd/` es el único composition
+root que instancia adaptadores concretos. `domain` no depende de HTTP, SQL,
+JSON ni NATS. En Catalog (Rust), `src/app` define `CatalogRepository`,
+`src/domain` contiene el modelo y `src/infrastructure` implementa HTTP y
+Postgres; `src/main.rs` realiza el wiring.
 
 ## 9. Contrato con el frontend (estado actual)
 

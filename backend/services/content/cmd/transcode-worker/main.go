@@ -12,16 +12,16 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/nats-io/nats.go"
 
-	contentnats "mnglib/content/internal/adapters/nats"
-	"mnglib/content/internal/adapters/postgres"
-	"mnglib/content/internal/adapters/storage"
 	"mnglib/content/internal/app"
+	contentnats "mnglib/content/internal/infrastructure/nats"
+	"mnglib/content/internal/infrastructure/postgres"
+	"mnglib/content/internal/infrastructure/storage"
 )
 
 type TranscodeRequest struct {
@@ -32,19 +32,30 @@ type TranscodeRequest struct {
 }
 
 type workerConfig struct {
-	natsURL          string
-	databaseURL      string
-	workDir          string
-	ffmpegBin        string
+	natsURL     string
+	databaseURL string
+	workDir     string
+	ffmpegBin   string
+	maxUploadMB int64
 }
 
 func loadConfig() workerConfig {
 	return workerConfig{
-		natsURL:          envOr("NATS_URL", "nats://localhost:4222"),
-		databaseURL:      envOr("DATABASE_URL", "postgres://mnglib:mnglib_dev@localhost:5432/content?sslmode=disable"),
-		workDir:          envOr("WORK_DIR", "/tmp/transcode"),
-		ffmpegBin:        envOr("FFMPEG_BIN", "ffmpeg"),
+		natsURL:     envOr("NATS_URL", "nats://localhost:4222"),
+		databaseURL: envOr("DATABASE_URL", "postgres://mnglib:mnglib_dev@localhost:5432/content?sslmode=disable"),
+		workDir:     envOr("WORK_DIR", "/tmp/transcode"),
+		ffmpegBin:   envOr("FFMPEG_BIN", "ffmpeg"),
+		maxUploadMB: envInt("MAX_UPLOAD_MB", 1024),
 	}
+}
+
+func envInt(key string, fallback int64) int64 {
+	if value := os.Getenv(key); value != "" {
+		if parsed, err := strconv.ParseInt(value, 10, 64); err == nil {
+			return parsed
+		}
+	}
+	return fallback
 }
 
 func envOr(key, fallback string) string {
@@ -66,16 +77,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	pool, err := pgxpool.New(ctx, cfg.databaseURL)
+	db, sqlDB, err := postgres.Open(ctx, cfg.databaseURL)
 	if err != nil {
 		logger.Error("database connection failed", "error", err)
 		os.Exit(1)
 	}
-	defer pool.Close()
-	if err := pool.Ping(ctx); err != nil {
-		logger.Error("database ping failed", "error", err)
-		os.Exit(1)
-	}
+	defer sqlDB.Close()
 
 	conn, err := nats.Connect(cfg.natsURL,
 		nats.Name("mnglib-transcode-worker"),
@@ -138,21 +145,23 @@ func main() {
 
 	events := contentnats.NewPublisher(js)
 	service := app.NewService(
-		postgres.NewSourceRepo(pool),
+		postgres.NewSourceRepo(db),
 		nil,
-		postgres.NewJobRepo(pool),
+		postgres.NewJobRepo(db),
 		nil,
 		events,
+		nil, // the worker handles internal events; it cannot perform publisher writes
 		app.Config{},
 		logger,
 	)
 
 	runner := &transcodeRunner{
-		logger:    logger,
-		service:   service,
-		storage:   objectStore,
-		workDir:   cfg.workDir,
-		ffmpegBin: cfg.ffmpegBin,
+		logger:         logger,
+		service:        service,
+		storage:        objectStore,
+		workDir:        cfg.workDir,
+		ffmpegBin:      cfg.ffmpegBin,
+		maxUploadBytes: cfg.maxUploadMB * 1024 * 1024,
 	}
 
 	for {
@@ -184,11 +193,12 @@ func main() {
 }
 
 type transcodeRunner struct {
-	logger   *slog.Logger
-	service  *app.Service
-	storage  app.ObjectStore
-	workDir  string
-	ffmpegBin string
+	logger         *slog.Logger
+	service        *app.Service
+	storage        app.ObjectStore
+	workDir        string
+	ffmpegBin      string
+	maxUploadBytes int64
 }
 
 func (r *transcodeRunner) process(ctx context.Context, msg *nats.Msg) {
@@ -240,6 +250,15 @@ func (r *transcodeRunner) run(ctx context.Context, req TranscodeRequest) error {
 	if err := r.download(ctx, req.Key, localInput); err != nil {
 		return fmt.Errorf("download input: %w", err)
 	}
+
+	info, err := os.Stat(localInput)
+	if err != nil {
+		return fmt.Errorf("stat downloaded file: %w", err)
+	}
+	if info.Size() > r.maxUploadBytes {
+		return fmt.Errorf("file size %d exceeds maximum upload size %d bytes", info.Size(), r.maxUploadBytes)
+	}
+
 	if err := r.transcode(ctx, localInput, outputDir, req); err != nil {
 		return err
 	}
@@ -365,7 +384,6 @@ func (r *transcodeRunner) upload(ctx context.Context, sourceID int64, dir string
 		return r.storage.Upload(ctx, key, path)
 	})
 }
-
 
 func unmarshalMessage(data []byte, target any) error {
 	if !strings.Contains(string(data), "{") {

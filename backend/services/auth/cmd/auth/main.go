@@ -7,17 +7,19 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	authhttp "mnglib/auth/internal/adapters/http"
-	authmigration "mnglib/auth/internal/adapters/migration"
-	"mnglib/auth/internal/adapters/postgres"
-	appmigration "mnglib/auth/internal/migration"
-	"mnglib/auth/internal/adapters/security"
 	"mnglib/auth/internal/app"
 	"mnglib/auth/internal/config"
+	authhttp "mnglib/auth/internal/infrastructure/http"
+	internalhttp "mnglib/auth/internal/infrastructure/http"
+	authmigration "mnglib/auth/internal/infrastructure/migration"
+	"mnglib/auth/internal/infrastructure/postgres"
+	"mnglib/auth/internal/infrastructure/security"
+	appmigration "mnglib/auth/internal/migration"
 	"mnglib/auth/migrations"
 )
 
@@ -26,6 +28,21 @@ func main() {
 	cfg := config.Load()
 	if err := cfg.Validate(); err != nil {
 		logger.Error("config validation failed", "error", err)
+		os.Exit(1)
+	}
+	roleToken, err := serviceRoleToken()
+	if err != nil {
+		logger.Error("internal role configuration failed", "error", err)
+		os.Exit(1)
+	}
+	browserConfig, err := browserSessionConfig(cfg.RefreshTokenTTL)
+	if err != nil {
+		logger.Error("browser session configuration failed", "error", err)
+		os.Exit(1)
+	}
+	issuer, err := serviceSigningKeys(cfg.AccessTokenTTL)
+	if err != nil {
+		logger.Error("persistent signing key setup failed", "error", err)
 		os.Exit(1)
 	}
 
@@ -45,13 +62,6 @@ func main() {
 	}
 	logger.Info("migrations applied")
 
-	privateKey, err := security.GeneratePrivateKey()
-	if err != nil {
-		logger.Error("key generation failed", "error", err)
-		os.Exit(1)
-	}
-
-	issuer := security.NewRSAIssuer(privateKey, cfg.AccessTokenTTL)
 	service := app.NewService(
 		postgres.NewUserRepo(pool),
 		postgres.NewRefreshRepo(pool),
@@ -61,7 +71,18 @@ func main() {
 		cfg.RefreshTokenTTL,
 	)
 
-	router := authhttp.NewRouter(authhttp.NewHandler(service))
+	router := http.NewServeMux()
+	browser, err := internalhttp.NewBrowserHandler(service, browserConfig)
+	if err != nil {
+		logger.Error("browser session setup failed", "error", err)
+		os.Exit(1)
+	}
+	router.Handle("POST /internal/roles/check",
+		internalhttp.NewRoleHandler(app.NewRoleChecker(postgres.NewRoleRepo(pool)), roleToken))
+	router.HandleFunc("POST /auth/browser/login", browser.Login)
+	router.HandleFunc("POST /auth/browser/refresh", browser.Refresh)
+	router.HandleFunc("POST /auth/browser/logout", browser.Logout)
+	router.Handle("/", authhttp.NewRouter(authhttp.NewHandler(service)))
 	handler := authhttp.LoggingMiddleware(logger, authhttp.RecoverMiddleware(logger, router))
 
 	server := &http.Server{
@@ -77,6 +98,39 @@ func main() {
 		logger.Error("server failed", "error", err)
 		os.Exit(1)
 	}
+}
+
+func serviceRoleToken() (string, error) {
+	token := os.Getenv("SERVICE_ROLE_TOKEN")
+	if token == "" {
+		return "", fmt.Errorf("SERVICE_ROLE_TOKEN is required")
+	}
+	return token, nil
+}
+
+func browserSessionConfig(refreshTTL time.Duration) (internalhttp.BrowserConfig, error) {
+	cfg := internalhttp.BrowserConfig{
+		WebOrigin:         os.Getenv("WEB_ORIGIN"),
+		RefreshTTL:        refreshTTL,
+		InsecureLocalhost: os.Getenv("AUTH_INSECURE_LOCAL_COOKIES") == "1",
+	}
+	return cfg, cfg.Validate()
+}
+
+func serviceSigningKeys(accessTTL time.Duration) (*security.RSAIssuer, error) {
+	privateKey, err := security.LoadPrivateKey(os.Getenv("AUTH_PRIVATE_KEY_FILE"))
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	if value := os.Getenv("AUTH_PREVIOUS_PUBLIC_KEY_FILES"); value != "" {
+		paths = strings.Split(value, ",")
+	}
+	previous, err := security.LoadPreviousPublicKeys(paths)
+	if err != nil {
+		return nil, err
+	}
+	return security.NewRSAIssuerWithPrevious(privateKey, previous, accessTTL), nil
 }
 
 func connectWithRetry(ctx context.Context, url string, logger *slog.Logger) (*pgxpool.Pool, error) {

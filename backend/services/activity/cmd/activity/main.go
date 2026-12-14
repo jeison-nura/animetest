@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -9,13 +10,14 @@ import (
 	"os"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	gormpostgres "gorm.io/driver/postgres"
+	"gorm.io/gorm"
 
-	authhttp "mnglib/activity/internal/adapters/http"
-	authmigration "mnglib/activity/internal/adapters/migration"
-	"mnglib/activity/internal/adapters/postgres"
-	appmigration "mnglib/activity/internal/migration"
 	"mnglib/activity/internal/config"
+	activityhttp "mnglib/activity/internal/infrastructure/http"
+	activitymigration "mnglib/activity/internal/infrastructure/migration"
+	"mnglib/activity/internal/infrastructure/postgres"
+	appmigration "mnglib/activity/internal/migration"
 )
 
 func main() {
@@ -28,23 +30,24 @@ func main() {
 
 	ctx := context.Background()
 
-	pool, err := connectWithRetry(ctx, cfg.DatabaseURL, logger)
+	db, sqlDB, err := connectWithRetry(ctx, cfg.DatabaseURL, logger)
 	if err != nil {
 		logger.Error("database connection failed", "error", err)
 		os.Exit(1)
 	}
-	defer pool.Close()
+	defer sqlDB.Close()
 
-	runner := authmigration.NewPostgresRunner(pool)
+	runner := activitymigration.NewPostgresRunner(sqlDB)
 	if err := runner.Run(ctx, appmigration.Options{Dir: "migrations"}); err != nil {
 		logger.Error("migrations failed", "error", err)
 		os.Exit(1)
 	}
 	logger.Info("migrations applied")
 
-	handler := authhttp.NewHandler(postgres.NewRepo(pool))
-	router := authhttp.NewRouter(handler)
-	protected := authhttp.WithUserID(router)
+	repo := postgres.NewRepo(db)
+	handler := activityhttp.NewHandler(repo, time.Now)
+	router := activityhttp.NewRouter(handler)
+	protected := activityhttp.WithUserID(router)
 	mux := http.NewServeMux()
 	mux.Handle("/", protected)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -67,22 +70,34 @@ func main() {
 	}
 }
 
-func connectWithRetry(ctx context.Context, url string, logger *slog.Logger) (*pgxpool.Pool, error) {
-	var pool *pgxpool.Pool
+func connectWithRetry(ctx context.Context, url string, logger *slog.Logger) (*gorm.DB, *sql.DB, error) {
+	var db *gorm.DB
+	var sqlDB *sql.DB
 	var err error
 
 	for attempt := 1; attempt <= 10; attempt++ {
-		pool, err = pgxpool.New(ctx, url)
+		db, err = gorm.Open(gormpostgres.Open(url), &gorm.Config{DisableAutomaticPing: true})
 		if err == nil {
-			if pingErr := pool.Ping(ctx); pingErr == nil {
-				return pool, nil
+			sqlDB, err = db.DB()
+			if err == nil {
+				sqlDB.SetMaxOpenConns(20)
+				sqlDB.SetMaxIdleConns(5)
+				sqlDB.SetConnMaxLifetime(30 * time.Minute)
+				sqlDB.SetConnMaxIdleTime(5 * time.Minute)
+
+				if pingErr := sqlDB.PingContext(ctx); pingErr == nil {
+					return db, sqlDB, nil
+				} else {
+					err = pingErr
+				}
+				_ = sqlDB.Close()
 			} else {
-				err = pingErr
+				logger.Warn("database pool initialization failed", "attempt", attempt, "error", err)
 			}
 		}
 		logger.Warn("database not ready, retrying", "attempt", attempt, "error", err)
 		time.Sleep(2 * time.Second)
 	}
 
-	return nil, fmt.Errorf("database unreachable: %w", err)
+	return nil, nil, fmt.Errorf("database unreachable: %w", err)
 }

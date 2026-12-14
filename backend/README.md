@@ -117,7 +117,7 @@ Rutas protegidas requieren header `Authorization: Bearer <accessToken>`.
 backend/
   gateway/                  # Go — routing, JWT (JWKS), CORS, rate limit
   services/
-    auth/                   # Go — hexagonal: domain / app / adapters (http, postgres, security)
+    auth/                   # Go — hexagonal: domain / app / infrastructure
     catalog/                # Rust (axum + sqlx) — hexagonal
     activity/               # Go — hexagonal
     content/                # Go — API + worker transcode (cmd/content, cmd/transcode-worker)
@@ -125,4 +125,9 @@ backend/
   docs/                     # ARCHITECTURE.md
 ```
 
-Cada servicio: `cmd/` + `internal/{domain,app,adapters}` + `migrations/`. Los servicios nunca se exponen al exterior; solo el gateway publica puertos.
+Cada servicio: `cmd/` + `internal/{domain,app,infrastructure}` + `migrations/`.
+`app` contiene casos de uso y define los puertos (incluidos los repositorios);
+`infrastructure` implementa esos puertos y contiene los adaptadores HTTP,
+Postgres, NATS y storage. La regla de dependencias es
+`infrastructure → app → domain`. Los servicios nunca se exponen al exterior;
+solo el gateway publica puertos.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -9,16 +10,17 @@ import (
 	"os"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
+	"gorm.io/gorm"
 
-	contenthttp "mnglib/content/internal/adapters/http"
-	migration "mnglib/content/internal/adapters/migration"
-	appmigration "mnglib/content/internal/migration"
-	"mnglib/content/internal/adapters/nats"
-	"mnglib/content/internal/adapters/postgres"
-	"mnglib/content/internal/adapters/storage"
 	"mnglib/content/internal/app"
 	"mnglib/content/internal/config"
+	"mnglib/content/internal/infrastructure/authclient"
+	contenthttp "mnglib/content/internal/infrastructure/http"
+	migration "mnglib/content/internal/infrastructure/migration"
+	"mnglib/content/internal/infrastructure/nats"
+	"mnglib/content/internal/infrastructure/postgres"
+	"mnglib/content/internal/infrastructure/storage"
+	appmigration "mnglib/content/internal/migration"
 )
 
 func main() {
@@ -28,17 +30,22 @@ func main() {
 		logger.Error("config validation failed", "error", err)
 		os.Exit(1)
 	}
+	roleClient, err := authclient.New(os.Getenv("AUTH_SERVICE_URL"), os.Getenv("SERVICE_ROLE_TOKEN"), nil)
+	if err != nil {
+		logger.Error("internal role configuration failed", "error", err)
+		os.Exit(1)
+	}
 
 	ctx := context.Background()
 
-	pool, err := connectWithRetry(ctx, cfg.DatabaseURL, logger)
+	db, sqlDB, err := connectWithRetry(ctx, cfg.DatabaseURL, logger)
 	if err != nil {
 		logger.Error("database connection failed", "error", err)
 		os.Exit(1)
 	}
-	defer pool.Close()
+	defer sqlDB.Close()
 
-	runner := migration.NewPostgresRunner(pool)
+	runner := migration.NewPostgresRunner(sqlDB)
 	if err := runner.Run(ctx, appmigration.Options{Dir: "migrations"}); err != nil {
 		logger.Error("migrations failed", "error", err)
 		os.Exit(1)
@@ -73,11 +80,12 @@ func main() {
 	}
 
 	service := app.NewService(
-		postgres.NewSourceRepo(pool),
-		postgres.NewProviderRepo(pool),
-		postgres.NewJobRepo(pool),
+		postgres.NewSourceRepo(db),
+		postgres.NewProviderRepo(db),
+		postgres.NewJobRepo(db),
 		objectStore,
 		nats.NewPublisher(js),
+		roleClient,
 		app.Config{
 			MediaBucket: cfg.MediaBucket,
 			PresignTTL:  cfg.PresignTTL,
@@ -103,22 +111,19 @@ func main() {
 	}
 }
 
-func connectWithRetry(ctx context.Context, url string, logger *slog.Logger) (*pgxpool.Pool, error) {
-	var pool *pgxpool.Pool
+func connectWithRetry(ctx context.Context, url string, logger *slog.Logger) (*gorm.DB, *sql.DB, error) {
+	var db *gorm.DB
+	var sqlDB *sql.DB
 	var err error
 
 	for attempt := 1; attempt <= 10; attempt++ {
-		pool, err = pgxpool.New(ctx, url)
+		db, sqlDB, err = postgres.Open(ctx, url)
 		if err == nil {
-			if pingErr := pool.Ping(ctx); pingErr == nil {
-				return pool, nil
-			} else {
-				err = pingErr
-			}
+			return db, sqlDB, nil
 		}
 		logger.Warn("database not ready, retrying", "attempt", attempt, "error", err)
 		time.Sleep(2 * time.Second)
 	}
 
-	return nil, fmt.Errorf("database unreachable: %w", err)
+	return nil, nil, fmt.Errorf("database unreachable: %w", err)
 }

@@ -1,0 +1,331 @@
+package postgres
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+
+	"mnglib/content/internal/app"
+	"mnglib/content/internal/domain"
+)
+
+type SourceRepo struct {
+	db *gorm.DB
+}
+
+var _ app.SourceRepo = (*SourceRepo)(nil)
+
+func NewSourceRepo(db *gorm.DB) *SourceRepo {
+	return &SourceRepo{db: db}
+}
+
+type sourceRecord struct {
+	ID          int64               `gorm:"column:id"`
+	ProviderID  string              `gorm:"column:provider_id"`
+	EntryID     int64               `gorm:"column:entry_id"`
+	Kind        domain.SourceKind   `gorm:"column:kind"`
+	Number      float64             `gorm:"column:number"`
+	Title       *string             `gorm:"column:title"`
+	Language    string              `gorm:"column:language"`
+	Quality     *string             `gorm:"column:quality"`
+	Format      domain.SourceFormat `gorm:"column:format"`
+	ExternalURL *string             `gorm:"column:external_url"`
+	Status      domain.SourceStatus `gorm:"column:status"`
+	CreatedAt   time.Time           `gorm:"column:created_at"`
+}
+
+func (r sourceRecord) domain() *domain.Source {
+	return &domain.Source{
+		ID: r.ID, ProviderID: r.ProviderID, EntryID: r.EntryID,
+		Kind: r.Kind, Number: r.Number, Title: stringValue(r.Title),
+		Language: r.Language, Quality: stringValue(r.Quality),
+		Format: r.Format, ExternalURL: stringValue(r.ExternalURL),
+		Status: r.Status, CreatedAt: r.CreatedAt,
+	}
+}
+
+func (r *SourceRepo) Insert(ctx context.Context, source *domain.Source) error {
+	const query = `
+		INSERT INTO sources (provider_id, entry_id, kind, number, title, language, quality, format, external_url, status)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		RETURNING id, created_at`
+
+	var generated struct {
+		ID        int64     `gorm:"column:id"`
+		CreatedAt time.Time `gorm:"column:created_at"`
+	}
+	err := r.db.WithContext(ctx).Raw(query,
+		source.ProviderID, source.EntryID, source.Kind, source.Number,
+		source.Title, source.Language, source.Quality, source.Format,
+		source.ExternalURL, source.Status,
+	).Scan(&generated).Error
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return domain.ErrDuplicateSource
+		}
+		return fmt.Errorf("insert source: %w", err)
+	}
+	source.ID = generated.ID
+	source.CreatedAt = generated.CreatedAt
+	return nil
+}
+
+func (r *SourceRepo) GetByID(ctx context.Context, id int64) (*domain.Source, error) {
+	var record sourceRecord
+	err := r.db.WithContext(ctx).Table("sources").
+		Select("id, provider_id, entry_id, kind, number, title, language, quality, format, external_url, status, created_at").
+		Where("id = ?", id).Take(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, domain.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get source %d: %w", id, err)
+	}
+	return record.domain(), nil
+}
+
+func (r *SourceRepo) ListByEntry(ctx context.Context, entryID int64, kind domain.SourceKind, number float64) ([]*domain.Source, error) {
+	var records []sourceRecord
+	err := r.db.WithContext(ctx).Table("sources").
+		Select("id, provider_id, entry_id, kind, number, title, language, quality, format, external_url, status, created_at").
+		Where("entry_id = ? AND kind = ? AND number = ? AND status IN ?",
+			entryID, kind, number, []domain.SourceStatus{domain.StatusReady, domain.StatusProcessing}).
+		Order("CASE WHEN provider_id = 'mnglib' THEN 0 ELSE 1 END, provider_id").
+		Find(&records).Error
+	if err != nil {
+		return nil, fmt.Errorf("list sources for entry %d: %w", entryID, err)
+	}
+
+	sources := make([]*domain.Source, 0, len(records))
+	for _, record := range records {
+		sources = append(sources, record.domain())
+	}
+	return sources, nil
+}
+
+func (r *SourceRepo) SetStatus(ctx context.Context, id int64, status domain.SourceStatus) error {
+	err := r.db.WithContext(ctx).Table("sources").Where("id = ?", id).
+		Updates(map[string]any{
+			"status":     status,
+			"updated_at": gorm.Expr("now()"),
+		}).Error
+	if err != nil {
+		return fmt.Errorf("set source %d status: %w", id, err)
+	}
+	return nil
+}
+
+func (r *SourceRepo) SetReadyWithPlaylist(ctx context.Context, id int64, playlistKey string) error {
+	err := r.db.WithContext(ctx).Table("sources").Where("id = ?", id).
+		Updates(map[string]any{
+			"status":       domain.StatusReady,
+			"playlist_key": playlistKey,
+			"updated_at":   gorm.Expr("now()"),
+		}).Error
+	if err != nil {
+		return fmt.Errorf("set source %d ready: %w", id, err)
+	}
+	return nil
+}
+
+type chapterPageRecord struct {
+	SourceID   int64  `gorm:"column:source_id"`
+	PageNumber int    `gorm:"column:page_number"`
+	ImageKey   string `gorm:"column:image_key"`
+	Width      int    `gorm:"column:width"`
+	Height     int    `gorm:"column:height"`
+}
+
+func (r *SourceRepo) ListReadyPages(ctx context.Context, sourceID int64) ([]app.PageInfo, error) {
+	var records []chapterPageRecord
+	err := r.db.WithContext(ctx).Table("chapter_pages").
+		Select("page_number, image_key, COALESCE(width, 0) AS width, COALESCE(height, 0) AS height").
+		Where("source_id = ?", sourceID).
+		Order("page_number").
+		Find(&records).Error
+	if err != nil {
+		return nil, fmt.Errorf("list pages for source %d: %w", sourceID, err)
+	}
+
+	pages := make([]app.PageInfo, 0, len(records))
+	for _, record := range records {
+		pages = append(pages, app.PageInfo{
+			PageNumber: record.PageNumber, ImageKey: record.ImageKey,
+			Width: record.Width, Height: record.Height,
+		})
+	}
+	return pages, nil
+}
+
+func (r *SourceRepo) InsertPages(ctx context.Context, sourceID int64, pages []app.PageInfo) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for _, page := range pages {
+			record := chapterPageRecord{
+				SourceID: sourceID, PageNumber: page.PageNumber,
+				ImageKey: page.ImageKey, Width: page.Width, Height: page.Height,
+			}
+			if err := tx.Table("chapter_pages").
+				Clauses(clause.OnConflict{
+					Columns: []clause.Column{
+						{Name: "source_id"},
+						{Name: "page_number"},
+					},
+					DoUpdates: clause.AssignmentColumns([]string{"image_key", "width", "height"}),
+				}).
+				Create(&record).Error; err != nil {
+				return fmt.Errorf("upsert page %d for source %d: %w", page.PageNumber, sourceID, err)
+			}
+		}
+		return nil
+	})
+}
+
+type ProviderRepo struct {
+	db *gorm.DB
+}
+
+var _ app.ProviderRepo = (*ProviderRepo)(nil)
+
+func NewProviderRepo(db *gorm.DB) *ProviderRepo {
+	return &ProviderRepo{db: db}
+}
+
+type providerRecord struct {
+	ID        string              `gorm:"column:id"`
+	Slug      string              `gorm:"column:slug"`
+	Name      string              `gorm:"column:name"`
+	Kind      domain.ProviderKind `gorm:"column:kind"`
+	OwnerID   *string             `gorm:"column:owner_user_id"`
+	Status    string              `gorm:"column:status"`
+	CreatedAt time.Time           `gorm:"column:created_at"`
+}
+
+func (r *ProviderRepo) GetBySlug(ctx context.Context, slug string) (*domain.Provider, error) {
+	var record providerRecord
+	err := r.db.WithContext(ctx).Table("providers").
+		Select("id, slug, name, kind, owner_user_id, status, created_at").
+		Where("slug = ?", slug).Take(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, domain.ErrProviderNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get provider by slug: %w", err)
+	}
+	return &domain.Provider{
+		ID: record.ID, Slug: record.Slug, Name: record.Name,
+		Kind: record.Kind, OwnerID: record.OwnerID, Status: record.Status,
+		CreatedAt: record.CreatedAt,
+	}, nil
+}
+
+func (r *ProviderRepo) Create(ctx context.Context, provider *domain.Provider) error {
+	const query = `
+		INSERT INTO providers (slug, name, kind, owner_user_id, status)
+		VALUES (?, ?, ?, ?, ?)
+		RETURNING id, created_at`
+
+	var generated struct {
+		ID        string    `gorm:"column:id"`
+		CreatedAt time.Time `gorm:"column:created_at"`
+	}
+	err := r.db.WithContext(ctx).Raw(query,
+		provider.Slug, provider.Name, provider.Kind, provider.OwnerID, provider.Status,
+	).Scan(&generated).Error
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return fmt.Errorf("provider slug already exists: %w", err)
+		}
+		return fmt.Errorf("create provider: %w", err)
+	}
+	provider.ID = generated.ID
+	provider.CreatedAt = generated.CreatedAt
+	return nil
+}
+
+type JobRepo struct {
+	db *gorm.DB
+}
+
+var _ app.JobRepo = (*JobRepo)(nil)
+
+func NewJobRepo(db *gorm.DB) *JobRepo {
+	return &JobRepo{db: db}
+}
+
+type uploadJobRecord struct {
+	ID        string    `gorm:"column:id"`
+	SourceID  int64     `gorm:"column:source_id"`
+	State     string    `gorm:"column:state"`
+	Progress  int       `gorm:"column:progress"`
+	Error     *string   `gorm:"column:error"`
+	ObjectKey string    `gorm:"column:object_key"`
+	CreatedAt time.Time `gorm:"column:created_at"`
+	UpdatedAt time.Time `gorm:"column:updated_at"`
+}
+
+func (r *JobRepo) Insert(ctx context.Context, job *domain.UploadJob) error {
+	const query = `
+		INSERT INTO upload_jobs (source_id, state, object_key)
+		VALUES (?, ?, ?)
+		RETURNING id, created_at, updated_at`
+
+	var generated struct {
+		ID        string    `gorm:"column:id"`
+		CreatedAt time.Time `gorm:"column:created_at"`
+		UpdatedAt time.Time `gorm:"column:updated_at"`
+	}
+	err := r.db.WithContext(ctx).Raw(query, job.SourceID, job.State, job.ObjectKey).Scan(&generated).Error
+	if err != nil {
+		return fmt.Errorf("insert upload job: %w", err)
+	}
+	job.ID = generated.ID
+	job.CreatedAt = generated.CreatedAt
+	job.UpdatedAt = generated.UpdatedAt
+	return nil
+}
+
+func (r *JobRepo) GetByID(ctx context.Context, id string) (*domain.UploadJob, error) {
+	var record uploadJobRecord
+	err := r.db.WithContext(ctx).Table("upload_jobs").
+		Select("id, source_id, state, progress, error, object_key, created_at, updated_at").
+		Where("id = ?", id).Take(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, domain.ErrJobNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get upload job %s: %w", id, err)
+	}
+	return &domain.UploadJob{
+		ID: record.ID, SourceID: record.SourceID, State: record.State,
+		Progress: record.Progress, Error: record.Error, ObjectKey: record.ObjectKey,
+		CreatedAt: record.CreatedAt, UpdatedAt: record.UpdatedAt,
+	}, nil
+}
+
+func (r *JobRepo) SetState(ctx context.Context, id, state string, progress int, errMsg string) error {
+	err := r.db.WithContext(ctx).Table("upload_jobs").Where("id = ?", id).
+		Updates(map[string]any{
+			"state":      state,
+			"progress":   progress,
+			"error":      gorm.Expr("NULLIF(?, '')", errMsg),
+			"updated_at": gorm.Expr("now()"),
+		}).Error
+	if err != nil {
+		return fmt.Errorf("update upload job %s: %w", id, err)
+	}
+	return nil
+}
+
+func stringValue(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}

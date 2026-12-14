@@ -196,6 +196,7 @@ func (v *Verifier) Middleware(next http.Handler) http.Handler {
 		ctx = context.WithValue(ctx, identityContextKey{}, identity)
 
 		r = r.Clone(ctx)
+		stripIdentityHeaders(r.Header)
 		r.Header.Set("X-User-Id", identity.UserID)
 		if identity.Email != "" {
 			r.Header.Set("X-User-Email", identity.Email)
@@ -203,6 +204,24 @@ func (v *Verifier) Middleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+// StripIdentityHeaders removes caller-declared identity from unauthenticated
+// routes before forwarding them to Auth.
+func StripIdentityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.Clone(r.Context())
+		stripIdentityHeaders(r.Header)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func stripIdentityHeaders(header http.Header) {
+	for name := range header {
+		if strings.HasPrefix(strings.ToLower(name), "x-user-") {
+			delete(header, name)
+		}
+	}
 }
 
 func FromContext(ctx context.Context) (Identity, bool) {

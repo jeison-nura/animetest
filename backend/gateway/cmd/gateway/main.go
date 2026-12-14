@@ -53,15 +53,6 @@ func main() {
 	verifier := authmw.NewVerifier(keyStore)
 	limiter := middleware.NewRateLimiter(cfg.RateLimitRPM)
 
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("ok"))
-	})
-
-	mux.Handle("/auth/", authProxy)
-
 	protected := verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasPrefix(r.URL.Path, "/catalog/"):
@@ -74,17 +65,11 @@ func main() {
 			activityProxy.ServeHTTP(w, r)
 		}
 	}))
-	mux.Handle("/me/", protected)
-	mux.Handle("/catalog/", protected)
-	mux.Handle("/sources/", protected)
-	mux.Handle("/provider", protected)
-	mux.Handle("/provider/", protected)
-	mux.Handle("/uploads", protected)
-	mux.Handle("/uploads/", protected)
+	mux := newRouter(authmw.StripIdentityHeaders(authProxy), protected)
 
 	handler := middleware.Recover(logger,
 		middleware.Logging(logger,
-			middleware.RateLimit(limiter,
+			middleware.RateLimit(limiter, cfg.TrustedProxies,
 				middleware.BodyLimit(int64(cfg.BodyLimitMB)*1024*1024,
 					middleware.CORS(cfg.AllowedOrigin,
 						middleware.StripTrailingSlash(mux),
@@ -119,6 +104,24 @@ func main() {
 		logger.Error("graceful shutdown failed", "error", err)
 	}
 	logger.Info("gateway stopped")
+}
+
+func newRouter(auth, protected http.Handler) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("ok"))
+	})
+	mux.Handle("/auth/", auth)
+	mux.Handle("/me/", protected)
+	mux.Handle("/catalog/", protected)
+	mux.Handle("/sources/", protected)
+	mux.Handle("/provider", protected)
+	mux.Handle("/provider/", protected)
+	mux.Handle("/providers", protected)
+	mux.Handle("/uploads", protected)
+	mux.Handle("/uploads/", protected)
+	return mux
 }
 
 func writeNotDeployed(w http.ResponseWriter, service string) {

@@ -64,6 +64,12 @@ services:
       DATABASE_URL: postgres://mnglib:mnglib_dev@postgres:5432/auth?sslmode=disable
       ACCESS_TOKEN_TTL: 15m
       REFRESH_TOKEN_TTL: 720h
+      SERVICE_ROLE_TOKEN: ${SERVICE_ROLE_TOKEN:?Set a private internal service credential}
+      WEB_ORIGIN: ${WEB_ORIGIN:?Set exact browser web origin}
+      AUTH_INSECURE_LOCAL_COOKIES: ${AUTH_INSECURE_LOCAL_COOKIES:-0}
+      AUTH_PRIVATE_KEY_FILE: /run/secrets/auth-private.pem
+    volumes:
+      - ${AUTH_PRIVATE_KEY_HOST_PATH:?Set path to a private read-only PEM}:/run/secrets/auth-private.pem:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -119,6 +125,8 @@ services:
       STORAGE_ACCESS_KEY: mnglib
       STORAGE_SECRET_KEY: mnglib_dev
       MEDIA_BUCKET: media
+      AUTH_SERVICE_URL: http://auth:8081
+      SERVICE_ROLE_TOKEN: ${SERVICE_ROLE_TOKEN:?Set a private internal service credential}
     depends_on:
       postgres:
         condition: service_healthy
@@ -164,7 +172,7 @@ services:
       CATALOG_SERVICE_URL: http://catalog:8082
       ACTIVITY_SERVICE_URL: http://activity:8083
       CONTENT_SERVICE_URL: http://content:8084
-      ALLOWED_ORIGIN: http://localhost:3000
+      ALLOWED_ORIGIN: ${WEB_ORIGIN:?Set exact browser web origin}
     depends_on:
       auth:
         condition: service_healthy

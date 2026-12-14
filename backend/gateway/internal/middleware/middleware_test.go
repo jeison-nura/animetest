@@ -8,7 +8,7 @@ import (
 
 func TestRateLimit_AllowsWithinLimit(t *testing.T) {
 	rl := NewRateLimiter(10)
-	handler := RateLimit(rl, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := RateLimit(rl, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -24,7 +24,7 @@ func TestRateLimit_AllowsWithinLimit(t *testing.T) {
 
 func TestRateLimit_BlocksAfterLimit(t *testing.T) {
 	rl := NewRateLimiter(3)
-	handler := RateLimit(rl, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := RateLimit(rl, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -49,7 +49,7 @@ func TestRateLimit_BlocksAfterLimit(t *testing.T) {
 
 func TestRateLimit_RefillsOverTime(t *testing.T) {
 	rl := NewRateLimiter(60) // 1 req/sec
-	handler := RateLimit(rl, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := RateLimit(rl, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 
@@ -66,6 +66,119 @@ func TestRateLimit_RefillsOverTime(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusTooManyRequests {
 		t.Error("expected block after exhaustion")
+	}
+}
+
+func TestRateLimit_TrustedProxyUsesXFF(t *testing.T) {
+	rl := NewRateLimiter(1)
+	handler := RateLimit(rl, []string{"10.0.0.1"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// Request from trusted proxy with X-Forwarded-For - uses forwarded IP
+	req := httptest.NewRequest("GET", "/test", nil)
+	req.RemoteAddr = "10.0.0.1:12345"
+	req.Header.Set("X-Forwarded-For", "203.0.113.50")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("trusted proxy with XFF: expected 200, got %d", rec.Code)
+	}
+
+	// A different client through the same overwriting proxy has its own budget.
+	req2 := httptest.NewRequest("GET", "/test", nil)
+	req2.RemoteAddr = "10.0.0.1:12345"
+	req2.Header.Set("X-Forwarded-For", "203.0.113.51")
+	rec2 := httptest.NewRecorder()
+	handler.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Errorf("trusted proxy different XFF: expected 200, got %d", rec2.Code)
+	}
+}
+
+func TestRateLimit_ReconnectDoesNotResetClientBudget(t *testing.T) {
+	handler := RateLimit(NewRateLimiter(1), nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	for i, addr := range []string{"192.0.2.8:12345", "192.0.2.8:54321"} {
+		req := httptest.NewRequest("GET", "/test", nil)
+		req.RemoteAddr = addr
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		expected := http.StatusOK
+		if i > 0 {
+			expected = http.StatusTooManyRequests
+		}
+		if rec.Code != expected {
+			t.Fatalf("request %d from %s: expected %d, got %d", i, addr, expected, rec.Code)
+		}
+	}
+}
+
+func TestRateLimit_UntrustedHeaderAndPortCannotResetBudget(t *testing.T) {
+	handler := RateLimit(NewRateLimiter(1), []string{"10.0.0.1"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	for i, addr := range []string{"192.0.2.8:12345", "192.0.2.8:54321"} {
+		req := httptest.NewRequest("GET", "/test", nil)
+		req.RemoteAddr = addr
+		req.Header.Set("X-Forwarded-For", []string{"203.0.113.1", "203.0.113.2"}[i])
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		expected := http.StatusOK
+		if i > 0 {
+			expected = http.StatusTooManyRequests
+		}
+		if rec.Code != expected {
+			t.Fatalf("untrusted request %d: expected %d, got %d", i, expected, rec.Code)
+		}
+	}
+}
+
+func TestRateLimit_TrustedProxyIgnoresUnverifiedForwardedPrefix(t *testing.T) {
+	handler := RateLimit(NewRateLimiter(1), []string{"10.0.0.1"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	for i, forwarded := range []string{"203.0.113.1, 192.0.2.8", "203.0.113.2, 192.0.2.8"} {
+		req := httptest.NewRequest("GET", "/test", nil)
+		req.RemoteAddr = "10.0.0.1:12345"
+		req.Header.Set("X-Forwarded-For", forwarded)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		expected := http.StatusOK
+		if i > 0 {
+			expected = http.StatusTooManyRequests
+		}
+		if rec.Code != expected {
+			t.Fatalf("forwarded request %d: expected %d, got %d", i, expected, rec.Code)
+		}
+	}
+}
+
+func TestRateLimit_UntrustedProxyUsesRemoteAddr(t *testing.T) {
+	rl := NewRateLimiter(1)
+	handler := RateLimit(rl, []string{"10.0.0.1"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	// Request from non-trusted IP with X-Forwarded-For - uses RemoteAddr, not XFF
+	req := httptest.NewRequest("GET", "/test", nil)
+	req.RemoteAddr = "192.168.1.100:12345"
+	req.Header.Set("X-Forwarded-For", "203.0.113.50")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("untrusted proxy: expected 200, got %d", rec.Code)
+	}
+
+	// Second request from same RemoteAddr but different XFF - blocked (same key = RemoteAddr)
+	req2 := httptest.NewRequest("GET", "/test", nil)
+	req2.RemoteAddr = "192.168.1.100:12345"
+	req2.Header.Set("X-Forwarded-For", "203.0.113.51")
+	rec2 := httptest.NewRecorder()
+	handler.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusTooManyRequests {
+		t.Errorf("untrusted proxy same RemoteAddr: expected 429, got %d", rec2.Code)
 	}
 }
 

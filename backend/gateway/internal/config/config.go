@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -18,6 +19,7 @@ type Config struct {
 	RateLimitRPM       int
 	BodyLimitMB        int
 	JWKSRefreshEvery   time.Duration
+	TrustedProxies     []string
 }
 
 func Load() Config {
@@ -31,6 +33,7 @@ func Load() Config {
 		RateLimitRPM:       envInt("RATE_LIMIT_RPM", 120),
 		BodyLimitMB:        envInt("BODY_LIMIT_MB", 10),
 		JWKSRefreshEvery:   envDuration("JWKS_REFRESH_INTERVAL", 10*time.Minute),
+		TrustedProxies:     envList("TRUSTED_PROXIES"),
 	}
 }
 
@@ -48,6 +51,14 @@ func (c Config) Validate() error {
 		return errors.New("BODY_LIMIT_MB must be positive")
 	}
 	return nil
+}
+
+func envList(key string) []string {
+	value := os.Getenv(key)
+	if value == "" {
+		return nil
+	}
+	return strings.Split(value, ",")
 }
 
 func envOr(key, fallback string) string {

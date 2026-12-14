@@ -2,15 +2,24 @@ package app
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"mnglib/auth/internal/domain"
 )
 
+// Tx is a minimal transaction boundary used by the application layer.
+// It abstracts pgx.Tx so the service layer stays testable without a database.
+type Tx interface {
+	Commit(ctx context.Context) error
+	Rollback(ctx context.Context)
+}
+
 type UserRepo interface {
 	Create(ctx context.Context, user *domain.User) error
 	GetByEmail(ctx context.Context, email string) (*domain.User, error)
 	GetByID(ctx context.Context, id string) (*domain.User, error)
+	WithTx(Tx) UserRepo
 }
 
 type RefreshRepo interface {
@@ -18,6 +27,8 @@ type RefreshRepo interface {
 	FindActive(ctx context.Context, tokenHash string) (*RefreshToken, error)
 	Revoke(ctx context.Context, tokenID string) error
 	RevokeAllForUser(ctx context.Context, userID string) error
+	BeginTx(ctx context.Context) (Tx, error)
+	WithTx(Tx) RefreshRepo
 }
 
 type RefreshToken struct {
@@ -95,27 +106,54 @@ func (s *Service) Login(ctx context.Context, email, password string) (domain.Tok
 		return domain.TokenPair{}, domain.ErrInvalidCredentials
 	}
 
-	return s.issuePair(ctx, user)
+	return s.issuePair(ctx, s.refresh, user)
 }
 
 func (s *Service) Refresh(ctx context.Context, refreshToken string) (domain.TokenPair, error) {
 	tokenHash := hashRefreshToken(refreshToken)
 
-	current, err := s.refresh.FindActive(ctx, tokenHash)
+	tx, err := s.refresh.BeginTx(ctx)
 	if err != nil {
+		return domain.TokenPair{}, err
+	}
+	defer tx.Rollback(ctx)
+
+	refreshRepo := s.refresh.WithTx(tx)
+	userRepo := s.users.WithTx(tx)
+
+	current, err := refreshRepo.FindActive(ctx, tokenHash)
+	if err != nil {
+		if errors.Is(err, domain.ErrRefreshReuse) && current != nil {
+			if revErr := refreshRepo.RevokeAllForUser(ctx, current.UserID); revErr != nil {
+				return domain.TokenPair{}, revErr
+			}
+			if commitErr := tx.Commit(ctx); commitErr != nil {
+				return domain.TokenPair{}, commitErr
+			}
+			return domain.TokenPair{}, domain.ErrRefreshReuse
+		}
 		return domain.TokenPair{}, domain.ErrInvalidRefresh
 	}
 
-	if err := s.refresh.Revoke(ctx, current.ID); err != nil {
+	if err := refreshRepo.Revoke(ctx, current.ID); err != nil {
 		return domain.TokenPair{}, err
 	}
 
-	user, err := s.users.GetByID(ctx, current.UserID)
+	user, err := userRepo.GetByID(ctx, current.UserID)
 	if err != nil {
 		return domain.TokenPair{}, domain.ErrInvalidRefresh
 	}
 
-	return s.issuePair(ctx, user)
+	pair, err := s.issuePair(ctx, refreshRepo, user)
+	if err != nil {
+		return domain.TokenPair{}, err
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return domain.TokenPair{}, err
+	}
+
+	return pair, nil
 }
 
 func (s *Service) Logout(ctx context.Context, refreshToken string) error {
@@ -133,14 +171,14 @@ func (s *Service) JWKS() []byte {
 	return s.issuer.JWKSJSON()
 }
 
-func (s *Service) issuePair(ctx context.Context, user *domain.User) (domain.TokenPair, error) {
+func (s *Service) issuePair(ctx context.Context, refresh RefreshRepo, user *domain.User) (domain.TokenPair, error) {
 	refreshToken, err := generateRefreshToken()
 	if err != nil {
 		return domain.TokenPair{}, err
 	}
 
 	refreshExpires := s.now().Add(s.refreshTTL)
-	if err := s.refresh.Create(ctx, user.ID, hashRefreshToken(refreshToken), refreshExpires); err != nil {
+	if err := refresh.Create(ctx, user.ID, hashRefreshToken(refreshToken), refreshExpires); err != nil {
 		return domain.TokenPair{}, err
 	}
 

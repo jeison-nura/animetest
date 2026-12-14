@@ -17,9 +17,13 @@ type mockSourceRepo struct {
 	listErr        error
 	setStatusCalls int
 	lastStatus     domain.SourceStatus
+	lastInserted   *domain.Source
 }
 
-func (m *mockSourceRepo) Insert(ctx context.Context, s *domain.Source) error { return nil }
+func (m *mockSourceRepo) Insert(ctx context.Context, s *domain.Source) error {
+	m.lastInserted = s
+	return nil
+}
 func (m *mockSourceRepo) GetByID(ctx context.Context, id int64) (*domain.Source, error) {
 	return m.getByIDResult, m.getByIDErr
 }
@@ -36,8 +40,12 @@ func (m *mockSourceRepo) SetReadyWithPlaylist(ctx context.Context, id int64, key
 	m.lastStatus = domain.StatusReady
 	return nil
 }
-func (m *mockSourceRepo) ListReadyPages(ctx context.Context, id int64) ([]PageInfo, error) { return nil, nil }
-func (m *mockSourceRepo) InsertPages(ctx context.Context, id int64, pages []PageInfo) error { return nil }
+func (m *mockSourceRepo) ListReadyPages(ctx context.Context, id int64) ([]PageInfo, error) {
+	return nil, nil
+}
+func (m *mockSourceRepo) InsertPages(ctx context.Context, id int64, pages []PageInfo) error {
+	return nil
+}
 
 type mockProviderRepo struct {
 	getBySlugResult *domain.Provider
@@ -50,12 +58,16 @@ func (m *mockProviderRepo) GetBySlug(ctx context.Context, slug string) (*domain.
 func (m *mockProviderRepo) Create(ctx context.Context, p *domain.Provider) error { return nil }
 
 type mockJobRepo struct {
-	getResult *domain.UploadJob
-	getErr    error
+	getResult     *domain.UploadJob
+	getErr        error
+	insertCalls   int
 	setStateCalls int
 }
 
-func (m *mockJobRepo) Insert(ctx context.Context, job *domain.UploadJob) error { return nil }
+func (m *mockJobRepo) Insert(ctx context.Context, job *domain.UploadJob) error {
+	m.insertCalls++
+	return nil
+}
 func (m *mockJobRepo) GetByID(ctx context.Context, id string) (*domain.UploadJob, error) {
 	return m.getResult, m.getErr
 }
@@ -65,16 +77,20 @@ func (m *mockJobRepo) SetState(ctx context.Context, id, state string, progress i
 }
 
 type mockStorage struct {
-	presignGetURL string
-	presignGetErr error
-	downloadErr   error
-	uploadErr     error
+	presignGetURL   string
+	presignGetErr   error
+	presignGetCalls int
+	presignPutCalls int
+	downloadErr     error
+	uploadErr       error
 }
 
 func (m *mockStorage) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	m.presignGetCalls++
 	return m.presignGetURL, m.presignGetErr
 }
 func (m *mockStorage) PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error) {
+	m.presignPutCalls++
 	return "https://example.com/put", nil
 }
 func (m *mockStorage) Download(ctx context.Context, key, dest string) error { return m.downloadErr }
@@ -87,6 +103,15 @@ type mockPublisher struct {
 	failedCalls    int
 	readyCalls     int
 	lastFailedErr  string
+}
+
+type mockRoleAuthorizer struct {
+	allowed bool
+	err     error
+}
+
+func (m *mockRoleAuthorizer) HasRole(context.Context, string, Role) (bool, error) {
+	return m.allowed, m.err
 }
 
 func (m *mockPublisher) PublishTranscodeRequested(ctx context.Context, jobID string, sourceID int64, bucket, key string) error {
@@ -112,7 +137,7 @@ func (m *mockPublisher) PublishSourceReady(ctx context.Context, sourceID int64) 
 }
 
 func newTestService(sources SourceRepo, providers ProviderRepo, jobs JobRepo, storage ObjectStore, events EventPublisher) *Service {
-	return NewService(sources, providers, jobs, storage, events, Config{
+	return NewService(sources, providers, jobs, storage, events, &mockRoleAuthorizer{allowed: true}, Config{
 		MediaBucket: "test-bucket",
 		PresignTTL:  time.Hour,
 	}, newTestLogger())

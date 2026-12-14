@@ -3,7 +3,9 @@ package middleware
 import (
 	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -145,11 +147,24 @@ func (rl *rateLimiter) allow(key string) bool {
 	return true
 }
 
-func RateLimit(rl *rateLimiter, next http.Handler) http.Handler {
+func RateLimit(rl *rateLimiter, trustedProxies []string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.RemoteAddr
-		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-			key = strings.Split(forwarded, ",")[0]
+		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			if peer, err := netip.ParseAddr(host); err == nil {
+				key = peer.Unmap().String()
+				if isTrustedProxy(peer, trustedProxies) {
+					// The nearest hop is the last address. Earlier values may be
+					// supplied by the client when a proxy appends to the header.
+					values := r.Header.Values("X-Forwarded-For")
+					if len(values) > 0 {
+						parts := strings.Split(values[len(values)-1], ",")
+						if forwarded, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1])); err == nil {
+							key = forwarded.Unmap().String()
+						}
+					}
+				}
+			}
 		}
 
 		if !rl.allow(key) {
@@ -159,4 +174,13 @@ func RateLimit(rl *rateLimiter, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func isTrustedProxy(peer netip.Addr, trusted []string) bool {
+	for _, tp := range trusted {
+		if proxy, err := netip.ParseAddr(strings.TrimSpace(tp)); err == nil && peer.Unmap() == proxy.Unmap() {
+			return true
+		}
+	}
+	return false
 }

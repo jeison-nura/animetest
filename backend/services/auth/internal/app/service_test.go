@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"testing"
 
 	"mnglib/auth/internal/domain"
@@ -74,5 +75,66 @@ func TestLogout_Success(t *testing.T) {
 
 	if err := svc.Logout(t.Context(), "refresh-token"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestRefresh_ReuseRevokesAllSessions(t *testing.T) {
+	refresh := &mockRefreshRepo{
+		findResult: &RefreshToken{ID: "token-1", UserID: "user-1"},
+		findErr:    domain.ErrRefreshReuse,
+	}
+	svc := newTestService(&mockUserRepo{}, refresh, &mockHasher{}, &mockIssuer{})
+
+	_, err := svc.Refresh(t.Context(), "stale-refresh-token")
+	if !errors.Is(err, domain.ErrRefreshReuse) {
+		t.Errorf("expected ErrRefreshReuse, got %v", err)
+	}
+	if !refresh.revokeAll {
+		t.Error("expected RevokeAllForUser to be called on refresh reuse")
+	}
+	tx, ok := refresh.lastTx.(*mockTx)
+	if !ok || !tx.committed {
+		t.Error("expected reuse revocation to be committed before returning")
+	}
+}
+
+func TestRefresh_UnknownTokenDoesNotRevokeSessions(t *testing.T) {
+	refresh := &mockRefreshRepo{findErr: domain.ErrInvalidRefresh}
+	svc := newTestService(&mockUserRepo{}, refresh, &mockHasher{}, &mockIssuer{})
+
+	_, err := svc.Refresh(t.Context(), "unknown-refresh-token")
+	if !errors.Is(err, domain.ErrInvalidRefresh) {
+		t.Fatalf("expected ErrInvalidRefresh, got %v", err)
+	}
+	if refresh.revokeAll {
+		t.Error("unknown token must not revoke another user's sessions")
+	}
+	if tx, ok := refresh.lastTx.(*mockTx); !ok || tx.committed {
+		t.Error("unknown token must not commit a revocation")
+	}
+}
+
+func TestRefresh_AtomicTransaction(t *testing.T) {
+	refresh := &mockRefreshRepo{
+		findResult: &RefreshToken{ID: "token-1", UserID: "user-1"},
+	}
+	svc := newTestService(&mockUserRepo{}, refresh, &mockHasher{}, &mockIssuer{})
+
+	pair, err := svc.Refresh(t.Context(), "valid-refresh-token")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !refresh.beganTx {
+		t.Error("expected BeginTx to be called")
+	}
+	mtx, ok := refresh.lastTx.(*mockTx)
+	if !ok {
+		t.Fatalf("expected lastTx to be *mockTx, got %T", refresh.lastTx)
+	}
+	if !mtx.committed {
+		t.Error("expected transaction to be committed")
+	}
+	if pair.AccessToken != "access-token" {
+		t.Errorf("expected access token, got %q", pair.AccessToken)
 	}
 }

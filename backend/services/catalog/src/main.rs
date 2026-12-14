@@ -1,16 +1,16 @@
-mod adapters;
 mod app;
 mod config;
 mod domain;
+mod infrastructure;
 
 use std::sync::Arc;
 
+use sea_orm::{ConnectOptions, Database};
 use sqlx::postgres::PgPoolOptions;
 
-use crate::adapters::http::{router, AppState};
-use crate::adapters::postgres::PostgresCatalogRepo;
-use crate::app::CatalogService;
 use crate::config::Config;
+use crate::infrastructure::http::{router, AppState};
+use crate::infrastructure::postgres::PostgresCatalogRepo;
 
 #[tokio::main]
 async fn main() {
@@ -35,9 +35,18 @@ async fn main() {
         .run(&pool)
         .await
         .expect("migrations failed");
+    pool.close().await;
+
+    let mut options = ConnectOptions::new(&config.database_url);
+    options
+        .max_connections(10)
+        .connect_timeout(std::time::Duration::from_secs(10));
+    let db = Database::connect(options)
+        .await
+        .expect("SeaORM database connection failed");
 
     let state = AppState {
-        service: CatalogService::new(Arc::new(PostgresCatalogRepo::new(pool))),
+        repository: Arc::new(PostgresCatalogRepo::new(db)),
     };
 
     let address = format!("0.0.0.0:{}", config.port);
