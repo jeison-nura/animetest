@@ -17,6 +17,7 @@ pub fn router(state: AppState) -> Router {
             "/catalog/entries/{id}",
             get(handlers::entry).put(handlers::update_entry),
         )
+        .route("/catalog/entries/{id}/available", get(handlers::available))
         .route("/healthz", get(|| async { "ok" }))
         .with_state(state)
 }

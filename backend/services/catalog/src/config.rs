@@ -6,6 +6,7 @@ pub struct Config {
     pub database_url: String,
     pub auth_service_url: String,
     pub service_role_token: String,
+    pub nats_url: String,
 }
 
 #[derive(Debug)]
@@ -21,6 +22,7 @@ impl Config {
             database_url: env::var("DATABASE_URL").unwrap_or_default(),
             auth_service_url: env::var("AUTH_SERVICE_URL").unwrap_or_default(),
             service_role_token: env::var("SERVICE_ROLE_TOKEN").unwrap_or_default(),
+            nats_url: env::var("NATS_URL").unwrap_or_default(),
         }
     }
 
@@ -35,6 +37,9 @@ impl Config {
             return Err(ConfigError(
                 "AUTH_SERVICE_URL and SERVICE_ROLE_TOKEN are required".into(),
             ));
+        }
+        if self.nats_url.is_empty() {
+            return Err(ConfigError("NATS_URL is required".into()));
         }
         Ok(())
     }
@@ -51,6 +56,7 @@ mod tests {
             database_url: "postgres://localhost/catalog".into(),
             auth_service_url: "http://auth".into(),
             service_role_token: "t".into(),
+            nats_url: "nats://n".into(),
         };
 
         assert!(config.validate().is_err());
@@ -63,6 +69,7 @@ mod tests {
             database_url: String::new(),
             auth_service_url: "http://auth".into(),
             service_role_token: "t".into(),
+            nats_url: "nats://n".into(),
         };
 
         assert!(config.validate().is_err());
@@ -75,6 +82,7 @@ mod tests {
             database_url: "postgres://localhost/catalog".into(),
             auth_service_url: "http://auth".into(),
             service_role_token: "t".into(),
+            nats_url: "nats://n".into(),
         };
 
         assert!(config.validate().is_ok());

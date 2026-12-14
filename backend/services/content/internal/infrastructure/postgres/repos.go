@@ -169,6 +169,19 @@ func (r *SourceRepo) ListForReview(ctx context.Context, status domain.ReviewStat
 	return items, nil
 }
 
+// A rejected source was never visible, so it changes nothing for viewers.
+var visibilityEvents = map[domain.ReviewStatus]string{
+	domain.ReviewApproved:  domain.EventSourceApproved,
+	domain.ReviewTakenDown: domain.EventSourceTakenDown,
+}
+
+// version orders the events of one source: its row is locked while they are written.
+const visibilityOutbox = `
+	INSERT INTO outbox (subject, payload)
+	SELECT ?, jsonb_build_object('sourceId', id, 'entryId', entry_id, 'kind', kind, 'number', number,
+		'version', (extract(epoch FROM clock_timestamp()) * 1000000)::bigint)
+	FROM sources WHERE id = ?`
+
 func (r *SourceRepo) Review(ctx context.Context, id int64, to domain.ReviewStatus, adminID, reason string) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		query := tx.Table("sources").Where("id = ? AND review_status IN ?", id, domain.ReviewFrom(to))
@@ -202,10 +215,9 @@ func (r *SourceRepo) Review(ctx context.Context, id int64, to domain.ReviewStatu
 			id, to, adminID, reason).Error; err != nil {
 			return fmt.Errorf("record review of source %d: %w", id, err)
 		}
-		if to == domain.ReviewTakenDown {
-			if err := tx.Exec("INSERT INTO outbox (subject, payload) VALUES (?, jsonb_build_object('sourceId', ?::bigint))",
-				domain.EventSourceTakenDown, id).Error; err != nil {
-				return fmt.Errorf("record takedown of source %d: %w", id, err)
+		if subject, changes := visibilityEvents[to]; changes {
+			if err := tx.Exec(visibilityOutbox, subject, id).Error; err != nil {
+				return fmt.Errorf("record %s of source %d: %w", subject, id, err)
 			}
 		}
 		return nil

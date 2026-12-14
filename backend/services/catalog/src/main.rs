@@ -11,6 +11,7 @@ use sqlx::postgres::PgPoolOptions;
 use crate::config::Config;
 use crate::infrastructure::auth_roles::AuthRoles;
 use crate::infrastructure::http::{router, AppState};
+use crate::infrastructure::nats::consume;
 use crate::infrastructure::postgres::PostgresCatalogRepo;
 
 #[tokio::main]
@@ -47,9 +48,12 @@ async fn main() {
         .expect("http client failed");
     let state = AppState {
         repository: repository.clone(),
-        store: repository,
+        store: repository.clone(),
+        availability: repository.clone(),
         roles: Arc::new(roles),
     };
+
+    tokio::spawn(consume(config.nats_url.clone(), repository));
 
     let address = format!("0.0.0.0:{}", config.port);
     tracing::info!("catalog listening on {address}");

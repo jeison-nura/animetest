@@ -44,8 +44,9 @@ func TestEventsAreStoredWithTheChangeThatCausesThem(t *testing.T) {
 		found := []string{}
 		for _, event := range pending {
 			var payload struct {
-				SourceID           int64
-				JobID, Bucket, Key string
+				SourceID, EntryID, Version int64
+				JobID, Bucket, Key, Kind   string
+				Number                     float64
 			}
 			if err := json.Unmarshal(event.Payload, &payload); err != nil {
 				t.Fatal(err)
@@ -55,6 +56,11 @@ func TestEventsAreStoredWithTheChangeThatCausesThem(t *testing.T) {
 			}
 			if event.Subject == domain.EventTranscodeRequested && (payload.JobID != job.ID || payload.Bucket != "media" || payload.Key != "uploads/a.mp4") {
 				t.Fatalf("transcode payload = %s", event.Payload)
+			}
+			// Catalog only knows source ids, so visibility events say what each one is.
+			if (event.Subject == domain.EventSourceApproved || event.Subject == domain.EventSourceTakenDown) &&
+				(payload.EntryID != source.EntryID || payload.Kind != "episode" || payload.Number != 1 || payload.Version <= 0) {
+				t.Fatalf("visibility payload = %s", event.Payload)
 			}
 			found = append(found, event.Subject)
 		}
@@ -93,11 +99,11 @@ func TestEventsAreStoredWithTheChangeThatCausesThem(t *testing.T) {
 	if err := sources.Review(ctx, source.ID, domain.ReviewApproved, "admin", ""); err != nil {
 		t.Fatal(err)
 	}
-	want(domain.EventTranscodeRequested, domain.EventSourceReady)
+	want(domain.EventTranscodeRequested, domain.EventSourceReady, domain.EventSourceApproved)
 	if err := sources.Review(ctx, source.ID, domain.ReviewTakenDown, "admin", "no"); err != nil {
 		t.Fatal(err)
 	}
-	want(domain.EventTranscodeRequested, domain.EventSourceReady, domain.EventSourceTakenDown)
+	want(domain.EventTranscodeRequested, domain.EventSourceReady, domain.EventSourceApproved, domain.EventSourceTakenDown)
 
 	pending, err := outbox.Pending(ctx, 10_000)
 	if err != nil {

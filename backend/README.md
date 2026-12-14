@@ -111,6 +111,7 @@ Cada servicio se configura por variables de entorno (ver `deploy/docker-compose.
 | GET | `/catalog/entries?ids=1,2` | varias entries (máx. 100); omite las desconocidas |
 | GET | `/catalog/search?q=&kind=anime|manga` | búsqueda paginada |
 | POST | `/catalog/entries` | crear un título (JWT de admin) → 201 |
+| GET | `/catalog/entries/{id}/available` | `{numbers}`: episodios o capítulos con alguna fuente aprobada |
 | PUT | `/catalog/entries/{id}` | reemplazar un título (JWT de admin); `kind` no cambia |
 
 Cuerpo: `{kind, slug, title, description, year, rating, episodes|chapters, color, isNew, relatedId, genres}`.

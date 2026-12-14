@@ -71,6 +71,7 @@ jobs:
           --health-interval 2s --health-timeout 5s --health-retries 30
     env:
       CATALOG_TEST_DATABASE_URL: postgres://postgres:ci-only@localhost:5432/postgres?sslmode=disable
+      CATALOG_TEST_NATS_URL: nats://ci:ci-only@localhost:4222
     defaults:
       run:
         working-directory: backend/services/catalog
@@ -80,6 +81,8 @@ jobs:
         run: |
           rustup toolchain install 1.88 --profile minimal --component clippy
           rustup override set 1.88
+      # A service container cannot pass -js to the server.
+      - run: docker run -d -p 4222:4222 nats:2.11-alpine -js --user ci --pass ci-only
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
 

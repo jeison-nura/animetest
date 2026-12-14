@@ -6,7 +6,7 @@ use axum::{
 
 use std::sync::Arc;
 
-use crate::app::{CatalogRepository, EntryStore, RoleChecker};
+use crate::app::{AvailabilityStore, CatalogRepository, EntryStore, RoleChecker};
 use crate::domain::{CatalogEntry, EntryInput, HeroSlide};
 use crate::infrastructure::http::errors::ApiError;
 
@@ -15,6 +15,22 @@ pub struct AppState {
     pub repository: Arc<dyn CatalogRepository>,
     pub store: Arc<dyn EntryStore>,
     pub roles: Arc<dyn RoleChecker>,
+    pub availability: Arc<dyn AvailabilityStore>,
+}
+
+#[derive(serde::Serialize)]
+pub struct Availability {
+    pub numbers: Vec<f64>,
+}
+
+pub async fn available(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Json<Availability>, ApiError> {
+    crate::app::get_entry(state.repository.as_ref(), id).await?;
+    Ok(Json(Availability {
+        numbers: state.availability.numbers(id).await?,
+    }))
 }
 
 // The gateway sets this from the verified token and drops any client copy.

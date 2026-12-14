@@ -49,7 +49,7 @@ services:
 
   nats:
     image: nats:2.11-alpine
-    # Not published: only the content services talk to NATS.
+    # Not published: only the content and catalog services talk to NATS.
     command: ["-js", "-m", "8222", "--user", "mnglib", "--pass", "${NATS_PASSWORD:?Set NATS_PASSWORD (see deploy/.env.example)}"]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8222/healthz || exit 1"]
@@ -124,10 +124,13 @@ services:
       # Writing titles asks Auth for the admin role.
       AUTH_SERVICE_URL: http://auth:8081
       SERVICE_ROLE_TOKEN: ${SERVICE_ROLE_TOKEN:?Set a private internal service credential}
+      NATS_URL: nats://mnglib:${NATS_PASSWORD}@nats:4222
     depends_on:
       postgres:
         condition: service_healthy
       auth:
+        condition: service_healthy
+      nats:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "/bin/healthcheck"]

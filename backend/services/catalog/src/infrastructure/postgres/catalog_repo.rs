@@ -3,11 +3,12 @@ use std::collections::HashMap;
 use futures_util::future::BoxFuture;
 use sea_orm::sea_query::{extension::postgres::PgExpr, Expr, OnConflict};
 use sea_orm::{
-    ActiveModelTrait, ActiveValue::NotSet, ActiveValue::Set, ColumnTrait, DatabaseConnection,
-    EntityTrait, QueryFilter, QueryOrder, QuerySelect, SqlErr, TransactionTrait,
+    ActiveModelTrait, ActiveValue::NotSet, ActiveValue::Set, ColumnTrait, ConnectionTrait,
+    DatabaseConnection, DbBackend, EntityTrait, QueryFilter, QueryOrder, QuerySelect, SqlErr,
+    Statement, TransactionTrait,
 };
 
-use crate::app::{CatalogRepository, EntryStore};
+use crate::app::{AvailabilityStore, CatalogRepository, EntryStore, SourceChange};
 use crate::domain::{
     CatalogEntry, CatalogError, EntryInput, EntryKind, HeroSlide, Pagination, Palette,
 };
@@ -292,6 +293,60 @@ impl EntryStore for PostgresCatalogRepo {
 
     fn save(&self, id: Option<i64>, input: EntryInput) -> BoxFuture<'_, Result<i64, CatalogError>> {
         Box::pin(self.write(id, input))
+    }
+}
+
+impl AvailabilityStore for PostgresCatalogRepo {
+    fn apply(&self, change: SourceChange) -> BoxFuture<'_, Result<(), CatalogError>> {
+        const SQL: &str = "
+            INSERT INTO source_availability AS a (source_id, entry_id, kind, number, available, version)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (source_id) DO UPDATE
+            SET entry_id = EXCLUDED.entry_id, kind = EXCLUDED.kind, number = EXCLUDED.number,
+                available = EXCLUDED.available, version = EXCLUDED.version
+            WHERE a.version < EXCLUDED.version";
+
+        Box::pin(async move {
+            let statement = Statement::from_sql_and_values(
+                DbBackend::Postgres,
+                SQL,
+                [
+                    change.source_id.into(),
+                    change.entry_id.into(),
+                    change.kind.into(),
+                    change.number.into(),
+                    change.available.into(),
+                    change.version.into(),
+                ],
+            );
+            self.db
+                .execute(statement)
+                .await
+                .map_err(persistence_error)?;
+            Ok(())
+        })
+    }
+
+    fn numbers(&self, entry_id: i64) -> BoxFuture<'_, Result<Vec<f64>, CatalogError>> {
+        // Content does not check that a chapter belongs to a manga, so the kind is checked here.
+        const SQL: &str = "
+            SELECT DISTINCT a.number FROM source_availability a
+            JOIN entries e ON e.id = a.entry_id
+                AND a.kind = CASE e.kind WHEN 'anime' THEN 'episode' ELSE 'chapter' END
+            WHERE a.entry_id = $1 AND a.available
+            ORDER BY a.number";
+
+        Box::pin(async move {
+            let statement =
+                Statement::from_sql_and_values(DbBackend::Postgres, SQL, [entry_id.into()]);
+            self.db
+                .query_all(statement)
+                .await
+                .map_err(persistence_error)?
+                .iter()
+                .map(|row| row.try_get::<f64>("", "number").map_err(persistence_error))
+                .collect()
+        })
     }
 }
 

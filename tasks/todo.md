@@ -138,10 +138,14 @@ deben ser idempotentes.
 Ruling: los títulos los carga un admin a mano (`POST`/`PUT /catalog/entries`);
 episodios y capítulos siguen siendo un número del título. No hay borrado ni
 pantalla en la web.
-- [ ] **5.3 Disponibilidad en Catalog**
-  Consumir `source.ready` y `source.taken_down` para saber qué episodios tienen
+- [x] **5.3 Disponibilidad en Catalog**
+  Consumir `source.approved` y `source.taken_down` para saber qué episodios tienen
   fuentes.
   *Hecho cuando:* test con eventos repetidos deja el contador correcto.
+
+Ruling: cuenta `source.approved`, no `source.ready`: `ready` sale antes de la
+aprobación y las fuentes de tipo enlace no lo emiten. 5.4 debe avisar también
+con `source.approved`.
 - [ ] **5.4 Avisos en Activity**
   Consumir `source.ready`: aviso a quien tiene el título en su lista.
   *Hecho cuando:* test de consumidor idempotente.
