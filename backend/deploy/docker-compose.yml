@@ -126,6 +126,7 @@ services:
       NATS_URL: nats://mnglib:${NATS_PASSWORD}@nats:4222
       STORAGE_ENDPOINT: http://minio:9000
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-http://localhost:9000}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-1024}
       STORAGE_ACCESS_KEY: mnglib
       STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       MEDIA_BUCKET: media
@@ -164,6 +165,7 @@ services:
       STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       MEDIA_BUCKET: media
       WORK_DIR: /tmp/transcode
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-1024}
 
   gateway:
     build:

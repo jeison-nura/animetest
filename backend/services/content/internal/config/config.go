@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -22,6 +23,7 @@ type Config struct {
 	StorageAccessKey      string
 	StorageSecretKey      string
 	StorageUsePathStyle   bool
+	MaxUploadMB           int64
 	MediaBucket           string
 	PresignTTL            time.Duration
 }
@@ -40,6 +42,7 @@ func Load() Config {
 		StorageUsePathStyle:   envOr("STORAGE_PATH_STYLE", "true") == "true",
 		MediaBucket:           envOr("MEDIA_BUCKET", "media"),
 		PresignTTL:            envDuration("PRESIGN_TTL", time.Hour),
+		MaxUploadMB:           envInt("MAX_UPLOAD_MB", 1024),
 	}
 }
 
@@ -76,6 +79,14 @@ func envOr(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func envInt(key string, fallback int64) int64 {
+	parsed, err := strconv.ParseInt(os.Getenv(key), 10, 64)
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
 }
 
 func envDuration(key string, fallback time.Duration) time.Duration {

@@ -14,6 +14,7 @@ type ObjectStorage = ObjectStore
 type Config struct {
 	MediaBucket    string
 	PresignTTL     time.Duration
+	MaxUploadBytes int64
 	InternalSlug   string
 	ExternalDomain string
 }

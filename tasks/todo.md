@@ -65,7 +65,7 @@ Los 401 al recargar son esperados (el token solo vive en memoria y se renueva).
   *Hecho cuando:* `make up` sin variables falla con un mensaje claro y ningún
   servicio interno escucha en `0.0.0.0`.
 
-- [ ] **2.2 Límite de tamaño en subidas** [9]
+- [x] **2.2 Límite de tamaño en subidas** [9]
   En `CompleteUpload`, hacer `HeadObject` y rechazar si supera
   `MAX_UPLOAD_MB` antes de encolar. El worker vuelve a comprobarlo antes de
   descargar.

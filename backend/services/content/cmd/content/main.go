@@ -88,8 +88,9 @@ func main() {
 		nats.NewPublisher(js),
 		roleClient,
 		app.Config{
-			MediaBucket: cfg.MediaBucket,
-			PresignTTL:  cfg.PresignTTL,
+			MediaBucket:    cfg.MediaBucket,
+			PresignTTL:     cfg.PresignTTL,
+			MaxUploadBytes: cfg.MaxUploadMB << 20,
 		},
 		logger,
 	)

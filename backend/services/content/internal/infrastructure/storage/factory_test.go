@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"mnglib/content/internal/domain"
 )
 
 func TestPresignedURLsUseThePublicEndpoint(t *testing.T) {
@@ -42,7 +45,7 @@ func TestPresignedPutAcceptsAPlainUpload(t *testing.T) {
 	}
 	store, err := NewObjectStore(context.Background(), StorageConfig{
 		Provider: "minio", Endpoint: "http://unreachable.invalid:9000", PublicEndpoint: endpoint,
-		Region: "us-east-1", AccessKey: "mnglib", SecretKey: "mnglib_dev", UsePathStyle: true, Bucket: "media",
+		Region: "us-east-1", AccessKey: os.Getenv("S3_TEST_ACCESS_KEY"), SecretKey: os.Getenv("S3_TEST_SECRET_KEY"), UsePathStyle: true, Bucket: "media",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -63,5 +66,24 @@ func TestPresignedPutAcceptsAPlainUpload(t *testing.T) {
 	if response.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(response.Body)
 		t.Fatalf("status %d: %s", response.StatusCode, body)
+	}
+
+	// The same object through the internal client: size, then removal.
+	internal, err := NewObjectStore(context.Background(), StorageConfig{
+		Provider: "minio", Endpoint: endpoint, Region: "us-east-1",
+		AccessKey: os.Getenv("S3_TEST_ACCESS_KEY"), SecretKey: os.Getenv("S3_TEST_SECRET_KEY"), UsePathStyle: true, Bucket: "media",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	size, err := internal.Size(context.Background(), "uploads/1/a.mp4")
+	if err != nil || size != int64(len("video-bytes")) {
+		t.Fatalf("Size() = %d, %v", size, err)
+	}
+	if err := internal.Delete(context.Background(), "uploads/1/a.mp4"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := internal.Size(context.Background(), "uploads/1/a.mp4"); !errors.Is(err, domain.ErrInvalidUpload) {
+		t.Fatalf("Size() of a missing object = %v", err)
 	}
 }

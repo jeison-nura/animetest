@@ -83,6 +83,9 @@ type mockStorage struct {
 	presignPutCalls int
 	downloadErr     error
 	uploadErr       error
+	size            int64
+	sizeErr         error
+	deleted         []string
 }
 
 func (m *mockStorage) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
@@ -95,6 +98,12 @@ func (m *mockStorage) PresignPut(ctx context.Context, key string, ttl time.Durat
 }
 func (m *mockStorage) Download(ctx context.Context, key, dest string) error { return m.downloadErr }
 func (m *mockStorage) Upload(ctx context.Context, key, src string) error    { return nil }
+
+func (m *mockStorage) Size(context.Context, string) (int64, error) { return m.size, m.sizeErr }
+func (m *mockStorage) Delete(_ context.Context, key string) error {
+	m.deleted = append(m.deleted, key)
+	return nil
+}
 
 type mockPublisher struct {
 	requestedCalls int
@@ -138,8 +147,9 @@ func (m *mockPublisher) PublishSourceReady(ctx context.Context, sourceID int64) 
 
 func newTestService(sources SourceRepo, providers ProviderRepo, jobs JobRepo, storage ObjectStore, events EventPublisher) *Service {
 	return NewService(sources, providers, jobs, storage, events, &mockRoleAuthorizer{allowed: true}, Config{
-		MediaBucket: "test-bucket",
-		PresignTTL:  time.Hour,
+		MediaBucket:    "test-bucket",
+		PresignTTL:     time.Hour,
+		MaxUploadBytes: 1024,
 	}, newTestLogger())
 }
 

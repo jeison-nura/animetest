@@ -254,16 +254,17 @@ func (r *transcodeRunner) run(ctx context.Context, req TranscodeRequest) error {
 	defer os.RemoveAll(outputDir)
 	defer os.Remove(localInput)
 
-	if err := r.download(ctx, req.Key, localInput); err != nil {
-		return fmt.Errorf("download input: %w", err)
+	// Check before downloading so a large object never reaches the disk.
+	size, err := r.storage.Size(ctx, req.Key)
+	if err != nil {
+		return fmt.Errorf("stat input: %w", err)
+	}
+	if size > r.maxUploadBytes {
+		return fmt.Errorf("file size %d exceeds maximum upload size %d bytes", size, r.maxUploadBytes)
 	}
 
-	info, err := os.Stat(localInput)
-	if err != nil {
-		return fmt.Errorf("stat downloaded file: %w", err)
-	}
-	if info.Size() > r.maxUploadBytes {
-		return fmt.Errorf("file size %d exceeds maximum upload size %d bytes", info.Size(), r.maxUploadBytes)
+	if err := r.download(ctx, req.Key, localInput); err != nil {
+		return fmt.Errorf("download input: %w", err)
 	}
 
 	if err := r.transcode(ctx, localInput, outputDir, req); err != nil {

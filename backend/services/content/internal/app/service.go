@@ -191,6 +191,19 @@ func (s *Service) CompleteUpload(ctx context.Context, userID string, jobID strin
 		return job, nil
 	}
 
+	// The presigned PUT cannot cap the size, so check before queueing.
+	// shortcut: uploads never completed stay in the bucket; add a lifecycle rule on uploads/ before opening to publishers.
+	size, err := s.storage.Size(ctx, job.ObjectKey)
+	if err != nil {
+		return nil, err
+	}
+	if size > s.cfg.MaxUploadBytes {
+		if err := s.storage.Delete(ctx, job.ObjectKey); err != nil {
+			s.logger.Error("delete oversized upload failed", "key", job.ObjectKey, "error", err)
+		}
+		return nil, fmt.Errorf("%w: file exceeds %d bytes", domain.ErrInvalidUpload, s.cfg.MaxUploadBytes)
+	}
+
 	// Publicar NATS primero; solo cambiar estado si la publicación tiene éxito
 	if err := s.events.PublishTranscodeRequested(ctx, job.ID, source.ID, s.cfg.MediaBucket, job.ObjectKey); err != nil {
 		return nil, err

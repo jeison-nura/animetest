@@ -35,6 +35,9 @@ type ObjectStore interface {
 	PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error)
 	Download(ctx context.Context, key, destPath string) error
 	Upload(ctx context.Context, key, srcPath string) error
+	// Size returns domain.ErrInvalidUpload when the object does not exist.
+	Size(ctx context.Context, key string) (int64, error)
+	Delete(ctx context.Context, key string) error
 }
 
 type EventPublisher interface {

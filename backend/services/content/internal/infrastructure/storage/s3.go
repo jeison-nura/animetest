@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -10,8 +11,10 @@ import (
 	awscfg "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/feature/s3/manager"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"mnglib/content/internal/app"
+	"mnglib/content/internal/domain"
 )
 
 type S3Storage struct {
@@ -80,6 +83,32 @@ func (s *S3Storage) Upload(ctx context.Context, key, srcPath string) error {
 	})
 	if err != nil {
 		return fmt.Errorf("upload %s: %w", key, err)
+	}
+	return nil
+}
+
+func (s *S3Storage) Size(ctx context.Context, key string) (int64, error) {
+	head, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	})
+	var missing *types.NotFound
+	if errors.As(err, &missing) {
+		return 0, fmt.Errorf("%w: no file was uploaded", domain.ErrInvalidUpload)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("stat %s: %w", key, err)
+	}
+	return aws.ToInt64(head.ContentLength), nil
+}
+
+func (s *S3Storage) Delete(ctx context.Context, key string) error {
+	_, err := s.client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return fmt.Errorf("delete %s: %w", key, err)
 	}
 	return nil
 }
