@@ -115,7 +115,7 @@ Pendiente: recorrido en navegador.
   *Hecho cuando:* tests demuestran que un trabajo de más de `AckWait` no se
   duplica y que `uploaded` no pisa a `completed`.
 
-- [ ] **3.3 Reintento rápido de JWKS** [14]
+- [x] **3.3 Reintento rápido de JWKS** [14]
   `gateway/internal/authmw/keys.go`: reintentar con backoff si falla la carga
   inicial, y refrescar ante un `kid` desconocido (como mucho una vez cada
   30 s).
