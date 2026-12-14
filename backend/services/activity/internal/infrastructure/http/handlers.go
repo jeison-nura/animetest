@@ -40,7 +40,19 @@ func writeErrorLog(w http.ResponseWriter, status int, message string, err error)
 	})
 }
 
-const recentActivityLimit = 5
+const (
+	recentActivityLimit = 5
+	notificationLimit   = 50
+)
+
+func (h *Handler) Notifications(w http.ResponseWriter, r *http.Request) {
+	notifications, err := h.repo.ListNotifications(r.Context(), UserIDFrom(r.Context()), notificationLimit)
+	if err != nil {
+		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, notifications)
+}
 
 type listResponse struct {
 	CatalogID int64  `json:"catalogId"`

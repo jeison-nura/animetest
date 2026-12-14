@@ -146,9 +146,13 @@ pantalla en la web.
 Ruling: cuenta `source.approved`, no `source.ready`: `ready` sale antes de la
 aprobación y las fuentes de tipo enlace no lo emiten. 5.4 debe avisar también
 con `source.approved`.
-- [ ] **5.4 Avisos en Activity**
-  Consumir `source.ready`: aviso a quien tiene el título en su lista.
+- [x] **5.4 Avisos en Activity**
+  Consumir `source.approved`: aviso a quien tiene el título en su lista.
   *Hecho cuando:* test de consumidor idempotente.
+
+Ruling: un aviso por usuario y episodio; no avisa a quien lo abandonó ni de lo
+publicado antes de que Activity empezara a escuchar. Se leen en
+`GET /me/notifications`; la página web sigue sin construir.
 
 ## Fase 6 — Cuentas
 

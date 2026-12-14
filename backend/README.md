@@ -128,6 +128,7 @@ más `episodes` (anime) o `chapters` (manga); `rating` es numérico.
 | GET | `/me/lists/anime` / `/me/lists/manga` | `[{catalogId, status}]`; la web une con el catálogo |
 | POST | `/me/lists` | crear/actualizar entrada |
 | POST | `/me/progress` | actualizar progreso |
+| GET | `/me/notifications` | `[{catalogId, kind, number, createdAt}]`: novedades aprobadas de tus títulos (máx. 50) |
 | GET | `/me/continue-watching` | `[{catalogId, episode, progress, provider, updatedAt}]` |
 | GET | `/me/activity/recent` / `history` | actividad reciente / historial |
 | GET | `/me/profile/stats` / `genre-affinities` | stats de perfil |

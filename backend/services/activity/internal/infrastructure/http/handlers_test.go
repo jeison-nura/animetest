@@ -104,3 +104,10 @@ func TestStats_ReturnsProfileStats(t *testing.T) {
 		t.Fatalf("expected 200, got %d", rec.Code)
 	}
 }
+
+func (m *mockRepo) ListNotifications(_ context.Context, userID string, _ int) ([]domain.Notification, error) {
+	if userID != "u1" {
+		return nil, nil
+	}
+	return []domain.Notification{{CatalogID: 7, Kind: "episode", Number: 3, CreatedAt: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)}}, nil
+}

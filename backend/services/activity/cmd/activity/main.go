@@ -16,6 +16,7 @@ import (
 	"mnglib/activity/internal/config"
 	activityhttp "mnglib/activity/internal/infrastructure/http"
 	activitymigration "mnglib/activity/internal/infrastructure/migration"
+	activitynats "mnglib/activity/internal/infrastructure/nats"
 	"mnglib/activity/internal/infrastructure/postgres"
 	appmigration "mnglib/activity/internal/migration"
 )
@@ -45,6 +46,7 @@ func main() {
 	logger.Info("migrations applied")
 
 	repo := postgres.NewRepo(db)
+	go activitynats.Consume(ctx, cfg.NatsURL, repo, logger)
 	handler := activityhttp.NewHandler(repo, time.Now)
 	router := activityhttp.NewRouter(handler)
 	protected := activityhttp.WithUserID(router)

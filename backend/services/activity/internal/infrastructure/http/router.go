@@ -16,6 +16,7 @@ func NewRouter(handler *Handler) *Router {
 	mux.HandleFunc("GET /me/continue-watching", handler.ContinueWatching)
 	mux.HandleFunc("GET /me/profile/stats", handler.Stats)
 	mux.HandleFunc("GET /me/profile/genre-affinities", handler.GenreAffinities)
+	mux.HandleFunc("GET /me/notifications", handler.Notifications)
 	mux.HandleFunc("GET /me/achievements", handler.Achievements)
 	mux.HandleFunc("GET /me/settings", handler.Settings)
 	mux.HandleFunc("PUT /me/settings", handler.Settings)
