@@ -38,7 +38,7 @@ El número entre corchetes es el hallazgo de la auditoría del 2026-12-13.
   *Hecho cuando:* hay un test por endpoint que valida el JSON real contra el
   tipo de la web, y home, perfil y mi lista cargan contra el gateway.
 
-- [ ] **1.4 Watch/read cargan datos en el cliente** [4]
+- [x] **1.4 Watch/read cargan datos en el cliente** [4]
   `mnglib/src/app/watch/[id]/page.tsx` y `read/[id]/page.tsx`: mover la carga
   a una vista cliente con `useAsyncData`; la página solo pasa el `id`.
   *Hecho cuando:* ambas páginas renderizan con sesión iniciada contra el
