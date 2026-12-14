@@ -63,7 +63,7 @@ func processOneJob(t *testing.T, ctx context.Context, busy time.Duration) (*deli
 	sources := &failedSources{}
 	runner := &transcodeRunner{
 		logger:    logger,
-		service:   app.NewService(sources, nil, jobRepoStub{}, nil, nil, nil, app.Config{}, logger),
+		service:   app.NewService(sources, nil, jobRepoStub{}, nil, nil, app.Config{}, logger),
 		storage:   slowStorage{busy: busy},
 		workDir:   t.TempDir(),
 		heartbeat: 10 * time.Millisecond,

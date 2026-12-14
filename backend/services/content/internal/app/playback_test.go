@@ -25,7 +25,7 @@ func playbackFixture(t *testing.T, review domain.ReviewStatus, isAdmin bool) (*S
 	}}
 	providers := &mockProviderRepo{getBySlugResult: &domain.Provider{Status: "active", OwnerID: strPtr("owner")}}
 	storage := &mockStorage{objects: objects}
-	service := newTestService(sources, providers, nil, storage, nil)
+	service := newTestService(sources, providers, nil, storage)
 	service.roles = &mockRoleAuthorizer{allowed: isAdmin}
 	return service, sources, storage
 }

@@ -119,11 +119,18 @@ capítulo pertenezca a una obra de tipo manga.
 
 ## Fase 5 — Catálogo y eventos
 
-- [ ] **5.1 Outbox en Content**
+- [x] **5.1 Outbox en Content**
   Los eventos se guardan en la misma transacción que el cambio y un relé los
   publica en NATS; reintenta sin duplicar efectos.
   *Hecho cuando:* un test que corta el relé a mitad no pierde ni duplica
   eventos.
+
+Ruling: el worker solo escribe en el outbox; el relé corre en la API de Content.
+La fila se borra al publicarse (la auditoría ya está en `source_reviews`).
+Límite: NATS descarta duplicados durante 2 minutos; si el relé cae tras publicar
+y vuelve más tarde, el evento llega dos veces. Los consumidores de 5.3 y 5.4
+deben ser idempotentes.
+
 - [ ] **5.2 Alta de títulos en Catalog**
   Endpoints de admin para crear y editar títulos, episodios y capítulos.
   *Hecho cuando:* tests de Rust cubren validación y permisos.

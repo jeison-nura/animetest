@@ -163,13 +163,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	events := contentnats.NewPublisher(js)
 	service := app.NewService(
 		postgres.NewSourceRepo(db),
 		nil,
 		postgres.NewJobRepo(db),
 		nil,
-		events,
 		nil, // the worker handles internal events; it cannot perform publisher writes
 		app.Config{},
 		logger,

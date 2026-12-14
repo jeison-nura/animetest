@@ -24,7 +24,7 @@ func TestUploadsMustMatchTheSourceFormat(t *testing.T) {
 		sources := &mockSourceRepo{getByIDResult: &domain.Source{ID: 5, Status: domain.StatusProcessing, Format: tc.format}}
 		providers := &mockProviderRepo{getBySlugResult: &domain.Provider{OwnerID: strPtr("owner")}}
 		storage := &mockStorage{}
-		service := newTestService(sources, providers, &mockJobRepo{}, storage, nil)
+		service := newTestService(sources, providers, &mockJobRepo{}, storage)
 
 		_, err := service.StartUpload(t.Context(), "owner", StartUploadRequest{SourceID: 5, Filename: tc.filename})
 		if tc.ok && err != nil {
@@ -39,15 +39,14 @@ func TestUploadsMustMatchTheSourceFormat(t *testing.T) {
 func TestAProcessedChapterBecomesReadyWithItsPages(t *testing.T) {
 	sources := &mockSourceRepo{}
 	jobs := &mockJobRepo{getResult: &domain.UploadJob{ID: "j", SourceID: 9}}
-	events := &mockPublisher{}
-	service := newTestService(sources, nil, jobs, &mockStorage{}, events)
+	service := newTestService(sources, nil, jobs, &mockStorage{})
 
 	pages := []PageInfo{{PageNumber: 1, ImageKey: "media/9/pages/0001.webp", Width: 800, Height: 1200}}
 	if err := service.HandleChapterProcessed(t.Context(), "j", 9, pages); err != nil {
 		t.Fatal(err)
 	}
-	if len(sources.pages) != 1 || sources.lastStatus != domain.StatusReady || events.readyCalls != 1 {
-		t.Fatalf("pages = %v, status = %s, ready events = %d", sources.pages, sources.lastStatus, events.readyCalls)
+	if len(sources.pages) != 1 || sources.lastStatus != domain.StatusReady || sources.readyCalls != 1 {
+		t.Fatalf("pages = %v, status = %s, ready events = %d", sources.pages, sources.lastStatus, sources.readyCalls)
 	}
 	if err := service.HandleChapterProcessed(t.Context(), "j", 8, pages); !errors.Is(err, domain.ErrJobNotFound) {
 		t.Errorf("job of another source: %v", err)
@@ -62,7 +61,7 @@ func TestPagesAreSignedOnlyForPlayableChapters(t *testing.T) {
 	}}
 	providers := &mockProviderRepo{getBySlugResult: &domain.Provider{Status: "active"}}
 	storage := &mockStorage{}
-	service := newTestService(sources, providers, nil, storage, nil)
+	service := newTestService(sources, providers, nil, storage)
 	service.roles = &mockRoleAuthorizer{}
 
 	pages, err := service.GetSignedPages(t.Context(), "viewer", 9)

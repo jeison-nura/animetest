@@ -31,7 +31,6 @@ type Service struct {
 	providers ProviderRepo
 	jobs      JobRepo
 	storage   ObjectStore
-	events    EventPublisher
 	roles     RoleAuthorizer
 	cfg       Config
 	logger    *slog.Logger
@@ -43,7 +42,6 @@ func NewService(
 	providers ProviderRepo,
 	jobs JobRepo,
 	storage ObjectStore,
-	events EventPublisher,
 	roles RoleAuthorizer,
 	cfg Config,
 	logger *slog.Logger,
@@ -53,7 +51,6 @@ func NewService(
 		providers: providers,
 		jobs:      jobs,
 		storage:   storage,
-		events:    events,
 		roles:     roles,
 		cfg:       cfg,
 		logger:    logger,
@@ -171,7 +168,7 @@ func (s *Service) StartUpload(ctx context.Context, userID string, req StartUploa
 	}, nil
 }
 
-// CompleteUpload marca el upload recibido y publica el pedido de transcode.
+// CompleteUpload marca el upload recibido y deja pedido el transcode.
 // Requiere que el usuario sea dueño del source asociado al job.
 func (s *Service) CompleteUpload(ctx context.Context, userID string, jobID string) (*domain.UploadJob, error) {
 	if err := s.requirePublisher(ctx, userID); err != nil {
@@ -213,12 +210,7 @@ func (s *Service) CompleteUpload(ctx context.Context, userID string, jobID strin
 		return nil, fmt.Errorf("%w: file exceeds %d bytes", domain.ErrInvalidUpload, s.cfg.MaxUploadBytes)
 	}
 
-	// Publicar NATS primero; solo cambiar estado si la publicación tiene éxito
-	if err := s.events.PublishTranscodeRequested(ctx, job.ID, source.ID, s.cfg.MediaBucket, job.ObjectKey); err != nil {
-		return nil, err
-	}
-
-	if err := s.jobs.SetState(ctx, job.ID, "uploaded", 0, ""); err != nil {
+	if err := s.jobs.QueueTranscode(ctx, job.ID, s.cfg.MediaBucket); err != nil {
 		return nil, err
 	}
 
@@ -270,15 +262,11 @@ func (s *Service) HandleTranscodeCompleted(ctx context.Context, jobID string, so
 	}
 
 	playlistKey := playlistKeyFor(sourceID, domain.FormatHLS)
-	if err := s.sources.SetReadyWithPlaylist(ctx, sourceID, playlistKey); err != nil {
+	if err := s.sources.MarkReady(ctx, sourceID, playlistKey); err != nil {
 		return err
 	}
 
-	if err := s.jobs.SetState(ctx, job.ID, "completed", 100, ""); err != nil {
-		return err
-	}
-
-	return s.events.PublishSourceReady(ctx, sourceID)
+	return s.jobs.SetState(ctx, job.ID, "completed", 100, "")
 }
 
 func (s *Service) HandleTranscodeFailed(ctx context.Context, jobID string, sourceID int64, message string) error {
@@ -316,13 +304,10 @@ func (s *Service) HandleChapterProcessed(ctx context.Context, jobID string, sour
 	if err := s.sources.InsertPages(ctx, sourceID, pages); err != nil {
 		return err
 	}
-	if err := s.sources.SetStatus(ctx, sourceID, domain.StatusReady); err != nil {
+	if err := s.sources.MarkReady(ctx, sourceID, ""); err != nil {
 		return err
 	}
-	if err := s.jobs.SetState(ctx, job.ID, "completed", 100, ""); err != nil {
-		return err
-	}
-	return s.events.PublishSourceReady(ctx, sourceID)
+	return s.jobs.SetState(ctx, job.ID, "completed", 100, "")
 }
 
 // CreateProvider da de alta un proveedor (publisher onboarding).

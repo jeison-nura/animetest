@@ -21,6 +21,7 @@ func (jobRepoStub) GetByID(_ context.Context, id string) (*domain.UploadJob, err
 	return &domain.UploadJob{ID: id, SourceID: 1}, nil
 }
 func (jobRepoStub) SetState(context.Context, string, string, int, string) error { return nil }
+func (jobRepoStub) QueueTranscode(context.Context, string, string) error { return nil }
 
 func TestTranscodeProducesBothVariants(t *testing.T) {
 	ffmpeg, err := exec.LookPath("ffmpeg")
@@ -30,7 +31,7 @@ func TestTranscodeProducesBothVariants(t *testing.T) {
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 	runner := &transcodeRunner{
 		logger:    logger,
-		service:   app.NewService(nil, nil, jobRepoStub{}, nil, nil, nil, app.Config{}, logger),
+		service:   app.NewService(nil, nil, jobRepoStub{}, nil, nil, app.Config{}, logger),
 		ffmpegBin: ffmpeg,
 	}
 

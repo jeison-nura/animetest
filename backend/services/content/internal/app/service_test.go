@@ -24,7 +24,7 @@ func TestGetStreamHandle_ReadyButUnreviewedSource(t *testing.T) {
 		},
 	}
 	storage := &mockStorage{presignGetURL: "https://media.example.com/signed"}
-	svc := newTestService(sources, providers, nil, storage, nil)
+	svc := newTestService(sources, providers, nil, storage)
 	svc.roles = &mockRoleAuthorizer{}
 
 	handle, err := svc.GetStreamHandle(t.Context(), "user-1", 1)
@@ -44,7 +44,7 @@ func TestUnreviewedSourcesAreNotListedOrSigned(t *testing.T) {
 		getBySlugResult: &domain.Provider{OwnerID: strPtr("user-1")},
 	}
 	storage := &mockStorage{presignGetURL: "https://media.example.test/unreviewed"}
-	svc := newTestService(sources, providers, nil, storage, nil)
+	svc := newTestService(sources, providers, nil, storage)
 	svc.roles = &mockRoleAuthorizer{}
 	listed, err := svc.ListSourcesByEntry(t.Context(), 1, domain.KindEpisode, 1)
 	if err != nil || len(listed) != 0 {
@@ -77,7 +77,7 @@ func TestGetStreamHandle_NotReady(t *testing.T) {
 			OwnerID: strPtr("user-1"),
 		},
 	}
-	svc := newTestService(sources, providers, nil, &mockStorage{}, nil)
+	svc := newTestService(sources, providers, nil, &mockStorage{})
 
 	_, err := svc.GetStreamHandle(t.Context(), "user-1", 1)
 	if err == nil {
@@ -104,7 +104,7 @@ func TestGetStreamHandle_NotOwner(t *testing.T) {
 		},
 	}
 	storage := &mockStorage{presignGetURL: "https://media.example.com/signed"}
-	svc := newTestService(sources, providers, nil, storage, nil)
+	svc := newTestService(sources, providers, nil, storage)
 	svc.roles = &mockRoleAuthorizer{} // admins may preview; this user is not one
 
 	_, err := svc.GetStreamHandle(t.Context(), "user-1", 1)
@@ -131,7 +131,7 @@ func TestGetStreamHandle_UnsupportedFormat(t *testing.T) {
 			OwnerID: strPtr("user-1"),
 		},
 	}
-	svc := newTestService(sources, providers, nil, &mockStorage{}, nil)
+	svc := newTestService(sources, providers, nil, &mockStorage{})
 
 	_, err := svc.GetStreamHandle(t.Context(), "user-1", 1)
 	if err != domain.ErrNotFound {
@@ -141,7 +141,7 @@ func TestGetStreamHandle_UnsupportedFormat(t *testing.T) {
 
 func TestRegisterSource_ProviderNotFound(t *testing.T) {
 	providers := &mockProviderRepo{getBySlugErr: domain.ErrProviderNotFound}
-	svc := newTestService(&mockSourceRepo{}, providers, nil, &mockStorage{}, nil)
+	svc := newTestService(&mockSourceRepo{}, providers, nil, &mockStorage{})
 
 	req := RegisterSourceRequest{ProviderSlug: "nonexistent", EntryID: 1}
 	_, err := svc.RegisterSource(t.Context(), "user-1", req)
@@ -152,7 +152,7 @@ func TestRegisterSource_ProviderNotFound(t *testing.T) {
 
 func TestRegisterSource_ProviderLookupFails(t *testing.T) {
 	providers := &mockProviderRepo{getBySlugErr: context.DeadlineExceeded}
-	svc := newTestService(sources(), providers, nil, &mockStorage{}, nil)
+	svc := newTestService(sources(), providers, nil, &mockStorage{})
 
 	req := RegisterSourceRequest{ProviderSlug: "mnglib"}
 	_, err := svc.RegisterSource(t.Context(), "user-1", req)
@@ -169,7 +169,7 @@ func TestRegisterSource_SetsOwnerID(t *testing.T) {
 	providers := &mockProviderRepo{
 		getBySlugResult: &domain.Provider{ID: "provider-1", OwnerID: strPtr("user-1")},
 	}
-	svc := newTestService(sources, providers, nil, &mockStorage{}, nil)
+	svc := newTestService(sources, providers, nil, &mockStorage{})
 
 	req := RegisterSourceRequest{
 		ProviderSlug: "provider-1",
@@ -208,7 +208,7 @@ func TestPublisherWriteRequiresCurrentRoleAndOwnedProvider(t *testing.T) {
 				getBySlugResult: &domain.Provider{OwnerID: strPtr(tc.ownerID)},
 			}
 			sources := &mockSourceRepo{}
-			svc := newTestService(sources, providers, nil, &mockStorage{}, nil)
+			svc := newTestService(sources, providers, nil, &mockStorage{})
 			svc.roles = &mockRoleAuthorizer{allowed: tc.allowed, err: tc.roleErr}
 
 			_, err := svc.RegisterSource(t.Context(), "user-1",
@@ -224,7 +224,7 @@ func TestPublisherWriteRequiresCurrentRoleAndOwnedProvider(t *testing.T) {
 }
 
 func TestMemberCannotCreateProvider(t *testing.T) {
-	svc := newTestService(nil, &mockProviderRepo{}, nil, &mockStorage{}, nil)
+	svc := newTestService(nil, &mockProviderRepo{}, nil, &mockStorage{})
 	svc.roles = &mockRoleAuthorizer{allowed: false}
 	if _, err := svc.CreateProvider(t.Context(), "user-1", "slug", "Name", domain.ProviderScan); err == nil {
 		t.Fatal("member must not create provider")
@@ -248,7 +248,7 @@ func TestStartUploadDeniesMemberAndOtherPublisherBeforeSigning(t *testing.T) {
 			}}
 			storage := &mockStorage{}
 			jobs := &mockJobRepo{}
-			svc := newTestService(sources, providers, jobs, storage, nil)
+			svc := newTestService(sources, providers, jobs, storage)
 			svc.roles = &mockRoleAuthorizer{allowed: tc.allowed}
 			_, err := svc.StartUpload(t.Context(), "user-1", StartUploadRequest{
 				SourceID: 5, Filename: "sample.mp4",
@@ -268,7 +268,7 @@ func TestStartUploadOwnedPublisherCanSign(t *testing.T) {
 	providers := &mockProviderRepo{getBySlugResult: &domain.Provider{OwnerID: strPtr("user-1")}}
 	storage := &mockStorage{}
 	jobs := &mockJobRepo{}
-	svc := newTestService(sources, providers, jobs, storage, nil)
+	svc := newTestService(sources, providers, jobs, storage)
 	if _, err := svc.StartUpload(t.Context(), "user-1", StartUploadRequest{
 		SourceID: 5, Filename: "sample.mp4",
 	}); err != nil || storage.presignPutCalls != 1 || jobs.insertCalls != 1 {
@@ -283,8 +283,7 @@ func TestRevokedPublisherCannotCompleteOrInspectJob(t *testing.T) {
 	}}
 	providers := &mockProviderRepo{getBySlugResult: &domain.Provider{OwnerID: strPtr("user-1")}}
 	jobs := &mockJobRepo{getResult: &domain.UploadJob{ID: "job-1", SourceID: 5}}
-	publisher := &mockPublisher{}
-	svc := newTestService(sources, providers, jobs, &mockStorage{}, publisher)
+	svc := newTestService(sources, providers, jobs, &mockStorage{})
 	svc.roles = &mockRoleAuthorizer{allowed: false}
 
 	if _, err := svc.CompleteUpload(t.Context(), "user-1", "job-1"); err == nil {
@@ -293,7 +292,7 @@ func TestRevokedPublisherCannotCompleteOrInspectJob(t *testing.T) {
 	if _, err := svc.GetJob(t.Context(), "user-1", "job-1"); err == nil {
 		t.Fatal("revoked publisher must not inspect job")
 	}
-	if publisher.requestedCalls != 0 || jobs.setStateCalls != 0 {
+	if jobs.queuedCalls != 0 || jobs.setStateCalls != 0 {
 		t.Fatal("revoked publisher must not enqueue or mutate job")
 	}
 }
@@ -301,8 +300,7 @@ func TestRevokedPublisherCannotCompleteOrInspectJob(t *testing.T) {
 func TestHandleTranscodeFailed_SetsSourceFailed(t *testing.T) {
 	sources := &mockSourceRepo{}
 	jobs := &mockJobRepo{getResult: &domain.UploadJob{ID: "job-1", SourceID: 5}}
-	publisher := &mockPublisher{}
-	svc := newTestService(sources, nil, jobs, &mockStorage{}, publisher)
+	svc := newTestService(sources, nil, jobs, &mockStorage{})
 
 	err := svc.HandleTranscodeFailed(t.Context(), "job-1", 5, "transcode failed")
 	if err != nil {
@@ -318,7 +316,7 @@ func TestHandleTranscodeFailed_SetsSourceFailed(t *testing.T) {
 
 func TestHandleTranscodeProgress_SetsTranscodingState(t *testing.T) {
 	jobs := &mockJobRepo{getResult: &domain.UploadJob{ID: "job-1", SourceID: 5}}
-	svc := newTestService(nil, nil, jobs, &mockStorage{}, nil)
+	svc := newTestService(nil, nil, jobs, &mockStorage{})
 
 	if err := svc.HandleTranscodeProgress(t.Context(), "job-1", 5, 50); err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -338,17 +336,16 @@ func TestCompleteUpload_PublishesTranscodeRequested(t *testing.T) {
 		},
 	}
 	jobs := &mockJobRepo{getResult: &domain.UploadJob{ID: "job-1", SourceID: 5, ObjectKey: "uploads/5/file.mp4"}}
-	publisher := &mockPublisher{}
 	svc := newTestService(sources, &mockProviderRepo{
 		getBySlugResult: &domain.Provider{OwnerID: strPtr("user-1")},
-	}, jobs, &mockStorage{}, publisher)
+	}, jobs, &mockStorage{})
 
 	job, err := svc.CompleteUpload(t.Context(), "user-1", "job-1")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if publisher.requestedCalls != 1 {
-		t.Errorf("expected 1 transcode requested event, got %d", publisher.requestedCalls)
+	if jobs.queuedCalls != 1 {
+		t.Errorf("expected 1 transcode requested event, got %d", jobs.queuedCalls)
 	}
 	if job.State != "uploaded" {
 		t.Errorf("expected state uploaded, got %s", job.State)
@@ -366,7 +363,7 @@ func TestCompleteUpload_DeniedForNonOwner(t *testing.T) {
 	jobs := &mockJobRepo{getResult: &domain.UploadJob{ID: "job-1", SourceID: 5}}
 	svc := newTestService(sources, &mockProviderRepo{
 		getBySlugResult: &domain.Provider{OwnerID: strPtr("other-user")},
-	}, jobs, &mockStorage{}, nil)
+	}, jobs, &mockStorage{})
 
 	_, err := svc.CompleteUpload(t.Context(), "user-1", "job-1")
 	if err == nil {
@@ -388,7 +385,7 @@ func TestGetJob_DeniedForNonOwner(t *testing.T) {
 	jobs := &mockJobRepo{getResult: &domain.UploadJob{ID: "job-1", SourceID: 5}}
 	svc := newTestService(sources, &mockProviderRepo{
 		getBySlugResult: &domain.Provider{OwnerID: strPtr("other-user")},
-	}, jobs, &mockStorage{}, nil)
+	}, jobs, &mockStorage{})
 
 	_, err := svc.GetJob(t.Context(), "user-1", "job-1")
 	if err == nil {
@@ -401,7 +398,7 @@ func TestGetJob_DeniedForNonOwner(t *testing.T) {
 
 func TestCreateProvider_SetsOwnerID(t *testing.T) {
 	providers := &mockProviderRepo{}
-	svc := newTestService(nil, providers, nil, &mockStorage{}, nil)
+	svc := newTestService(nil, providers, nil, &mockStorage{})
 
 	provider, err := svc.CreateProvider(t.Context(), "user-1", "scan-provider", "My Scan Provider", domain.ProviderScan)
 	if err != nil {

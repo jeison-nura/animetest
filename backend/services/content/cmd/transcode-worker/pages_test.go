@@ -136,7 +136,7 @@ func TestChapterPagesBecomeWebP(t *testing.T) {
 	storage := &uploadRecorder{}
 	runner := &transcodeRunner{
 		logger: logger, ffmpegBin: ffmpeg, storage: storage, maxUploadBytes: 1 << 30,
-		service: app.NewService(nil, nil, jobRepoStub{}, nil, nil, nil, app.Config{}, logger),
+		service: app.NewService(nil, nil, jobRepoStub{}, nil, nil, app.Config{}, logger),
 	}
 
 	pages, err := runner.processChapter(context.Background(), archive, t.TempDir(), TranscodeRequest{JobID: "j", SourceID: 9})

@@ -51,17 +51,7 @@ func (s *Service) Moderate(ctx context.Context, userID string, sourceID int64, t
 			return domain.ErrForbidden
 		}
 	}
-	if err := s.sources.Review(ctx, sourceID, to, userID, reason); err != nil {
-		return err
-	}
-	if to == domain.ReviewTakenDown {
-		// The decision is stored; a lost event must not undo a takedown.
-		// shortcut: publish can be lost on a crash; the outbox (task 5.1) fixes it.
-		if err := s.events.PublishSourceTakenDown(ctx, sourceID); err != nil {
-			s.logger.Error("publish takedown failed", "sourceId", sourceID, "error", err)
-		}
-	}
-	return nil
+	return s.sources.Review(ctx, sourceID, to, userID, reason)
 }
 
 func (s *Service) requireAdmin(ctx context.Context, userID string) error {

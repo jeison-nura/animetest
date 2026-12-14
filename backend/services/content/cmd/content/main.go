@@ -85,7 +85,6 @@ func main() {
 		postgres.NewProviderRepo(db),
 		postgres.NewJobRepo(db),
 		objectStore,
-		nats.NewPublisher(js),
 		roleClient,
 		app.Config{
 			MediaBucket:    cfg.MediaBucket,
@@ -94,6 +93,8 @@ func main() {
 		},
 		logger,
 	)
+
+	go relayEvents(ctx, postgres.NewOutbox(db), nats.NewPublisher(js), logger)
 
 	router := contenthttp.NewRouter(contenthttp.NewHandler(service))
 	handler := contenthttp.LoggingMiddleware(contenthttp.RecoverMiddleware(logger, router))
@@ -110,6 +111,15 @@ func main() {
 	if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		logger.Error("server failed", "error", err)
 		os.Exit(1)
+	}
+}
+
+// relayEvents publishes what the API and the worker stored in the outbox.
+func relayEvents(ctx context.Context, outbox app.Outbox, sender app.EventSender, logger *slog.Logger) {
+	for range time.Tick(time.Second) {
+		if err := app.Relay(ctx, outbox, sender); err != nil {
+			logger.Error("event relay failed, will retry", "error", err)
+		}
 	}
 }
 

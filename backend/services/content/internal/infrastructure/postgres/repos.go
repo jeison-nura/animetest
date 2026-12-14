@@ -130,13 +130,18 @@ func (r *SourceRepo) SetStatus(ctx context.Context, id int64, status domain.Sour
 	return nil
 }
 
-func (r *SourceRepo) SetReadyWithPlaylist(ctx context.Context, id int64, playlistKey string) error {
-	err := r.db.WithContext(ctx).Table("sources").Where("id = ?", id).
-		Updates(map[string]any{
-			"status":       domain.StatusReady,
-			"playlist_key": playlistKey,
-			"updated_at":   gorm.Expr("now()"),
-		}).Error
+// MarkReady stores source.ready in the same statement, once per source.
+func (r *SourceRepo) MarkReady(ctx context.Context, id int64, playlistKey string) error {
+	const query = `
+		WITH ready AS (
+			UPDATE sources SET status = ?, playlist_key = COALESCE(NULLIF(?, ''), playlist_key), updated_at = now()
+			WHERE id = ? AND status <> ?
+			RETURNING id
+		)
+		INSERT INTO outbox (subject, payload) SELECT ?, jsonb_build_object('sourceId', id) FROM ready`
+
+	err := r.db.WithContext(ctx).Exec(query,
+		domain.StatusReady, playlistKey, id, domain.StatusReady, domain.EventSourceReady).Error
 	if err != nil {
 		return fmt.Errorf("set source %d ready: %w", id, err)
 	}
@@ -196,6 +201,12 @@ func (r *SourceRepo) Review(ctx context.Context, id int64, to domain.ReviewStatu
 		if err := tx.Exec("INSERT INTO source_reviews (source_id, decision, admin_id, reason) VALUES (?, ?, ?, NULLIF(?, ''))",
 			id, to, adminID, reason).Error; err != nil {
 			return fmt.Errorf("record review of source %d: %w", id, err)
+		}
+		if to == domain.ReviewTakenDown {
+			if err := tx.Exec("INSERT INTO outbox (subject, payload) VALUES (?, jsonb_build_object('sourceId', ?::bigint))",
+				domain.EventSourceTakenDown, id).Error; err != nil {
+				return fmt.Errorf("record takedown of source %d: %w", id, err)
+			}
 		}
 		return nil
 	})
@@ -402,6 +413,25 @@ func (r *JobRepo) SetState(ctx context.Context, id, state string, progress int, 
 		}).Error
 	if err != nil {
 		return fmt.Errorf("update upload job %s: %w", id, err)
+	}
+	return nil
+}
+
+// QueueTranscode moves a job to uploaded and stores its request in one statement,
+// so a job is queued exactly once.
+func (r *JobRepo) QueueTranscode(ctx context.Context, id, bucket string) error {
+	const query = `
+		WITH queued AS (
+			UPDATE upload_jobs SET state = 'uploaded', progress = 0, updated_at = now()
+			WHERE id = ? AND state = 'pending_upload'
+			RETURNING id, source_id, object_key
+		)
+		INSERT INTO outbox (subject, payload)
+		SELECT ?, jsonb_build_object('jobId', id, 'sourceId', source_id, 'bucket', ?::text, 'key', object_key)
+		FROM queued`
+
+	if err := r.db.WithContext(ctx).Exec(query, id, domain.EventTranscodeRequested, bucket).Error; err != nil {
+		return fmt.Errorf("queue transcode of job %s: %w", id, err)
 	}
 	return nil
 }

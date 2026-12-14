@@ -21,6 +21,7 @@ type mockSourceRepo struct {
 	reviews        []domain.ReviewStatus
 	reviewErr      error
 	pages          []PageInfo
+	readyCalls     int
 }
 
 func (m *mockSourceRepo) ListForReview(context.Context, domain.ReviewStatus, int) ([]ReviewItem, error) {
@@ -48,7 +49,8 @@ func (m *mockSourceRepo) SetStatus(ctx context.Context, id int64, status domain.
 	m.lastStatus = status
 	return nil
 }
-func (m *mockSourceRepo) SetReadyWithPlaylist(ctx context.Context, id int64, key string) error {
+func (m *mockSourceRepo) MarkReady(ctx context.Context, id int64, key string) error {
+	m.readyCalls++
 	m.setStatusCalls++
 	m.lastStatus = domain.StatusReady
 	return nil
@@ -76,6 +78,12 @@ type mockJobRepo struct {
 	getErr        error
 	insertCalls   int
 	setStateCalls int
+	queuedCalls   int
+}
+
+func (m *mockJobRepo) QueueTranscode(context.Context, string, string) error {
+	m.queuedCalls++
+	return nil
 }
 
 func (m *mockJobRepo) Insert(ctx context.Context, job *domain.UploadJob) error {
@@ -131,21 +139,6 @@ func (m *mockStorage) Delete(_ context.Context, key string) error {
 	return nil
 }
 
-type mockPublisher struct {
-	requestedCalls int
-	progressCalls  int
-	completedCalls int
-	failedCalls    int
-	readyCalls     int
-	lastFailedErr  string
-	takenDown      []int64
-}
-
-func (m *mockPublisher) PublishSourceTakenDown(_ context.Context, sourceID int64) error {
-	m.takenDown = append(m.takenDown, sourceID)
-	return nil
-}
-
 type mockRoleAuthorizer struct {
 	allowed bool
 	err     error
@@ -155,30 +148,8 @@ func (m *mockRoleAuthorizer) HasRole(context.Context, string, Role) (bool, error
 	return m.allowed, m.err
 }
 
-func (m *mockPublisher) PublishTranscodeRequested(ctx context.Context, jobID string, sourceID int64, bucket, key string) error {
-	m.requestedCalls++
-	return nil
-}
-func (m *mockPublisher) PublishTranscodeProgress(ctx context.Context, jobID string, sourceID int64, pct int) error {
-	m.progressCalls++
-	return nil
-}
-func (m *mockPublisher) PublishTranscodeCompleted(ctx context.Context, jobID string, sourceID int64) error {
-	m.completedCalls++
-	return nil
-}
-func (m *mockPublisher) PublishTranscodeFailed(ctx context.Context, jobID string, sourceID int64, msg string) error {
-	m.failedCalls++
-	m.lastFailedErr = msg
-	return nil
-}
-func (m *mockPublisher) PublishSourceReady(ctx context.Context, sourceID int64) error {
-	m.readyCalls++
-	return nil
-}
-
-func newTestService(sources SourceRepo, providers ProviderRepo, jobs JobRepo, storage ObjectStore, events EventPublisher) *Service {
-	return NewService(sources, providers, jobs, storage, events, &mockRoleAuthorizer{allowed: true}, Config{
+func newTestService(sources SourceRepo, providers ProviderRepo, jobs JobRepo, storage ObjectStore) *Service {
+	return NewService(sources, providers, jobs, storage, &mockRoleAuthorizer{allowed: true}, Config{
 		MediaBucket:    "test-bucket",
 		PresignTTL:     time.Hour,
 		MaxUploadBytes: 1024,

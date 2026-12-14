@@ -14,7 +14,8 @@ type SourceRepo interface {
 	GetByID(ctx context.Context, id int64) (*domain.Source, error)
 	ListByEntry(ctx context.Context, entryID int64, kind domain.SourceKind, number float64) ([]*domain.Source, error)
 	SetStatus(ctx context.Context, id int64, status domain.SourceStatus) error
-	SetReadyWithPlaylist(ctx context.Context, id int64, playlistKey string) error
+	// MarkReady also records source.ready. An empty playlistKey keeps the stored one.
+	MarkReady(ctx context.Context, id int64, playlistKey string) error
 	ListReadyPages(ctx context.Context, sourceID int64) ([]PageInfo, error)
 	InsertPages(ctx context.Context, sourceID int64, pages []PageInfo) error
 	ListForReview(ctx context.Context, status domain.ReviewStatus, limit int) ([]ReviewItem, error)
@@ -32,6 +33,8 @@ type JobRepo interface {
 	Insert(ctx context.Context, job *domain.UploadJob) error
 	GetByID(ctx context.Context, id string) (*domain.UploadJob, error)
 	SetState(ctx context.Context, id, state string, progress int, errMsg string) error
+	// QueueTranscode moves a pending job to uploaded and records transcode.requested.
+	QueueTranscode(ctx context.Context, id, bucket string) error
 }
 
 type ObjectStore interface {
@@ -45,15 +48,6 @@ type ObjectStore interface {
 	// Size returns domain.ErrInvalidUpload when the object does not exist.
 	Size(ctx context.Context, key string) (int64, error)
 	Delete(ctx context.Context, key string) error
-}
-
-type EventPublisher interface {
-	PublishTranscodeRequested(ctx context.Context, jobID string, sourceID int64, bucket, key string) error
-	PublishTranscodeProgress(ctx context.Context, jobID string, sourceID int64, pct int) error
-	PublishTranscodeCompleted(ctx context.Context, jobID string, sourceID int64) error
-	PublishTranscodeFailed(ctx context.Context, jobID string, sourceID int64, message string) error
-	PublishSourceReady(ctx context.Context, sourceID int64) error
-	PublishSourceTakenDown(ctx context.Context, sourceID int64) error
 }
 
 type PageInfo struct {

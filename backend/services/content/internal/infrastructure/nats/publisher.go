@@ -2,50 +2,13 @@ package nats
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/nats-io/nats.go"
+
+	"mnglib/content/internal/app"
 )
-
-const (
-	SubjectTranscodeRequested = "transcode.requested"
-	SubjectTranscodeProgress  = "transcode.progress"
-	SubjectTranscodeCompleted = "transcode.completed"
-	SubjectTranscodeFailed    = "transcode.failed"
-	SubjectSourceReady        = "source.ready"
-	SubjectSourceTakenDown    = "source.taken_down"
-)
-
-type TranscodeRequest struct {
-	JobID    string `json:"jobId"`
-	SourceID int64  `json:"sourceId"`
-	Bucket   string `json:"bucket"`
-	Key      string `json:"key"`
-	Format   string `json:"format"`
-}
-
-type TranscodeProgressEvent struct {
-	JobID    string `json:"jobId"`
-	SourceID int64  `json:"sourceId"`
-	Pct      int    `json:"pct"`
-}
-
-type TranscodeCompletedEvent struct {
-	JobID    string `json:"jobId"`
-	SourceID int64  `json:"sourceId"`
-}
-
-type TranscodeFailedEvent struct {
-	JobID    string `json:"jobId"`
-	SourceID int64  `json:"sourceId"`
-	Error    string `json:"error"`
-}
-
-type SourceReadyEvent struct {
-	SourceID int64 `json:"sourceId"`
-}
 
 type Publisher struct {
 	js nats.JetStreamContext
@@ -93,93 +56,18 @@ func NewPublisher(js nats.JetStreamContext) *Publisher {
 	return &Publisher{js: js}
 }
 
-func (p *Publisher) PublishTranscodeRequested(ctx context.Context, jobID string, sourceID int64, bucket, key string) error {
-	payload, err := json.Marshal(TranscodeRequest{
-		JobID:    jobID,
-		SourceID: sourceID,
-		Bucket:   bucket,
-		Key:      key,
-	})
-	if err != nil {
-		return err
-	}
+var _ app.EventSender = (*Publisher)(nil)
 
-	ack, err := p.js.PublishMsg(&nats.Msg{Subject: SubjectTranscodeRequested, Data: payload})
+// Send uses the event id as Nats-Msg-Id, so JetStream stores a retried event once
+// within its duplicate window (2 minutes by default).
+func (p *Publisher) Send(_ context.Context, event app.Event) error {
+	ack, err := p.js.PublishMsg(&nats.Msg{Subject: event.Subject, Data: event.Payload},
+		nats.MsgId(fmt.Sprintf("content-outbox-%d", event.ID)))
 	if err != nil {
-		return fmt.Errorf("publish %s: %w", SubjectTranscodeRequested, err)
+		return fmt.Errorf("publish %s: %w", event.Subject, err)
 	}
 	if ack.Stream == "" {
-		return fmt.Errorf("publish %s: no ack stream", SubjectTranscodeRequested)
+		return fmt.Errorf("publish %s: no ack stream", event.Subject)
 	}
 	return nil
-}
-
-func (p *Publisher) PublishTranscodeProgress(ctx context.Context, jobID string, sourceID int64, pct int) error {
-	return p.publish(ctx, SubjectTranscodeProgress, TranscodeProgressEvent{
-		JobID:    jobID,
-		SourceID: sourceID,
-		Pct:      clampPercent(pct),
-	})
-}
-
-func (p *Publisher) PublishTranscodeCompleted(ctx context.Context, jobID string, sourceID int64) error {
-	return p.publish(ctx, SubjectTranscodeCompleted, TranscodeCompletedEvent{
-		JobID:    jobID,
-		SourceID: sourceID,
-	})
-}
-
-func (p *Publisher) PublishTranscodeFailed(ctx context.Context, jobID string, sourceID int64, message string) error {
-	return p.publish(ctx, SubjectTranscodeFailed, TranscodeFailedEvent{
-		JobID:    jobID,
-		SourceID: sourceID,
-		Error:    message,
-	})
-}
-
-func (p *Publisher) PublishSourceReady(ctx context.Context, sourceID int64) error {
-	payload, err := json.Marshal(SourceReadyEvent{SourceID: sourceID})
-	if err != nil {
-		return err
-	}
-
-	ack, err := p.js.PublishMsg(&nats.Msg{Subject: SubjectSourceReady, Data: payload})
-	if err != nil {
-		return fmt.Errorf("publish %s: %w", SubjectSourceReady, err)
-	}
-	if ack.Stream == "" {
-		return fmt.Errorf("publish %s: no ack stream", SubjectSourceReady)
-	}
-	return nil
-}
-
-func (p *Publisher) PublishSourceTakenDown(ctx context.Context, sourceID int64) error {
-	// Same shape as source.ready: consumers only need the id.
-	return p.publish(ctx, SubjectSourceTakenDown, SourceReadyEvent{SourceID: sourceID})
-}
-
-func (p *Publisher) publish(ctx context.Context, subject string, event any) error {
-	payload, err := json.Marshal(event)
-	if err != nil {
-		return err
-	}
-
-	ack, err := p.js.PublishMsg(&nats.Msg{Subject: subject, Data: payload})
-	if err != nil {
-		return fmt.Errorf("publish %s: %w", subject, err)
-	}
-	if ack.Stream == "" {
-		return fmt.Errorf("publish %s: no ack stream", subject)
-	}
-	return nil
-}
-
-func clampPercent(value int) int {
-	if value < 0 {
-		return 0
-	}
-	if value > 100 {
-		return 100
-	}
-	return value
 }
