@@ -42,6 +42,12 @@ func (s *stubContentService) CompleteUpload(ctx context.Context, userID string, 
 func (s *stubContentService) GetJob(ctx context.Context, userID string, jobID string) (*domain.UploadJob, error) {
 	return nil, nil
 }
+func (s *stubContentService) ListForReview(context.Context, string, domain.ReviewStatus) ([]app.ReviewItem, error) {
+	return nil, nil
+}
+func (s *stubContentService) Moderate(context.Context, string, int64, domain.ReviewStatus, string) error {
+	return nil
+}
 func (s *stubContentService) CreateProvider(ctx context.Context, userID, slug, name string, kind domain.ProviderKind) (*domain.Provider, error) {
 	return &domain.Provider{Slug: slug}, s.providerErr
 }

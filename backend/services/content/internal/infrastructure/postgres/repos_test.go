@@ -38,32 +38,27 @@ func newMockGORM(t *testing.T) (*gorm.DB, sqlmock.Sqlmock) {
 	return db, mock
 }
 
-func TestListByEntryReturnsReadySourcesInProviderOrder(t *testing.T) {
+func TestListByEntryOnlyReadsApprovedSourcesInProviderNameOrder(t *testing.T) {
 	db, mock := newMockGORM(t)
 	repo := NewSourceRepo(db)
-	createdAt := time.Date(2026, 11, 25, 12, 30, 0, 0, time.UTC)
 
-	query := `SELECT id, provider_id, entry_id, kind, number, title, language, quality, format, external_url, status, created_at FROM "sources" WHERE entry_id = $1 AND kind = $2 AND number = $3 AND status IN ($4,$5) ORDER BY CASE WHEN provider_id = 'mnglib' THEN 0 ELSE 1 END, provider_id`
+	query := `JOIN providers p ON p.slug = s.provider_id AND p.status = 'active' ` +
+		`WHERE s.entry_id = $1 AND s.kind = $2 AND s.number = $3 AND s.status = $4 AND s.review_status = $5 ` +
+		`ORDER BY lower(p.name), s.id`
 	mock.ExpectQuery(regexp.QuoteMeta(query)).
-		WithArgs(int64(17), domain.KindEpisode, float64(12), domain.StatusReady, domain.StatusProcessing).
-		WillReturnRows(sqlmock.NewRows([]string{
-			"id", "provider_id", "entry_id", "kind", "number", "title", "language",
-			"quality", "format", "external_url", "status", "created_at",
-		}).
-			AddRow(int64(1), "mnglib", int64(17), "episode", 12.0, "Episode 12", "es",
-				"1080p", "hls", nil, "ready", createdAt).
-			AddRow(int64(2), "scan-a", int64(17), "episode", 12.0, nil, "es",
-				nil, "link", "https://example.test/12", "ready", createdAt))
+		WithArgs(int64(17), domain.KindEpisode, float64(12), domain.StatusReady, domain.ReviewApproved).
+		WillReturnRows(sqlmock.NewRows([]string{"id", "title", "quality", "external_url", "status", "review_status", "provider_name"}).
+			AddRow(int64(2), nil, nil, "https://example.test/12", "ready", "approved", "Scan A"))
 
 	sources, err := repo.ListByEntry(context.Background(), 17, domain.KindEpisode, 12)
 	if err != nil {
 		t.Fatalf("ListByEntry() error = %v", err)
 	}
-	if len(sources) != 2 || sources[0].ProviderID != "mnglib" || sources[1].ProviderID != "scan-a" {
-		t.Fatalf("ListByEntry() provider order = %#v, want mnglib before scan-a", sources)
+	if len(sources) != 1 || !sources[0].Visible() || sources[0].ProviderName != "Scan A" {
+		t.Fatalf("ListByEntry() = %#v", sources)
 	}
-	if sources[1].Title != "" || sources[1].Quality != "" || sources[1].ExternalURL != "https://example.test/12" {
-		t.Fatalf("ListByEntry() nullable values = %#v, want empty title/quality and external URL", sources[1])
+	if sources[0].Title != "" || sources[0].Quality != "" || sources[0].ExternalURL != "https://example.test/12" {
+		t.Fatalf("ListByEntry() nullable values = %#v, want empty title/quality and external URL", sources[0])
 	}
 	if err := mock.ExpectationsWereMet(); err != nil {
 		t.Fatalf("unmet SQL expectations: %v", err)

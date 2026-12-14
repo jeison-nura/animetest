@@ -22,6 +22,8 @@ type ContentService interface {
 	CompleteUpload(ctx context.Context, userID string, jobID string) (*domain.UploadJob, error)
 	GetJob(ctx context.Context, userID string, jobID string) (*domain.UploadJob, error)
 	CreateProvider(ctx context.Context, userID, slug, name string, kind domain.ProviderKind) (*domain.Provider, error)
+	ListForReview(ctx context.Context, userID string, status domain.ReviewStatus) ([]app.ReviewItem, error)
+	Moderate(ctx context.Context, userID string, sourceID int64, to domain.ReviewStatus, reason string) error
 }
 
 type Handler struct {
@@ -42,6 +44,12 @@ func writeDomainError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, domain.ErrNotFound), errors.Is(err, domain.ErrProviderNotFound), errors.Is(err, domain.ErrJobNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody("not_found", err.Error()))
+	case errors.Is(err, domain.ErrForbidden):
+		writeJSON(w, http.StatusForbidden, errorBody("forbidden", err.Error()))
+	case errors.Is(err, domain.ErrReasonRequired):
+		writeJSON(w, http.StatusUnprocessableEntity, errorBody("validation_failed", err.Error()))
+	case errors.Is(err, domain.ErrInvalidTransition):
+		writeJSON(w, http.StatusConflict, errorBody("invalid_state", err.Error()))
 	case errors.Is(err, domain.ErrSourceNotReady):
 		writeJSON(w, http.StatusConflict, errorBody("not_ready", err.Error()))
 	case errors.Is(err, domain.ErrProviderExists):

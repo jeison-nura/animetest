@@ -331,6 +331,7 @@ func TestCompleteUpload_PublishesTranscodeRequested(t *testing.T) {
 			ID:         5,
 			ProviderID: "provider-1",
 			OwnerID:    strPtr("user-1"),
+			Status:     domain.StatusProcessing,
 		},
 	}
 	jobs := &mockJobRepo{getResult: &domain.UploadJob{ID: "job-1", SourceID: 5, ObjectKey: "uploads/5/file.mp4"}}

@@ -61,17 +61,27 @@ func NewService(
 	}
 }
 
-// No viewer source can be listed until moderation stores admin approval.
+// ListSourcesByEntry returns what viewers may choose from, ordered by provider name.
 func (s *Service) ListSourcesByEntry(ctx context.Context, entryID int64, kind domain.SourceKind, number float64) ([]*domain.Source, error) {
-	return []*domain.Source{}, nil
+	found, err := s.sources.ListByEntry(ctx, entryID, kind, number)
+	if err != nil {
+		return nil, err
+	}
+	visible := make([]*domain.Source, 0, len(found))
+	for _, source := range found {
+		if source.Visible() {
+			visible = append(visible, source)
+		}
+	}
+	return visible, nil
 }
 
-// No stream can be granted until moderation stores admin approval.
+// shortcut: no grants until playback signs every segment (task 3.1).
 func (s *Service) GetStreamHandle(ctx context.Context, userID string, sourceID int64) (*StreamHandle, error) {
 	return nil, domain.ErrNotFound
 }
 
-// No chapter page can be granted until moderation stores admin approval.
+// shortcut: no grants until chapters have processed pages (task 4.3).
 func (s *Service) GetSignedPages(ctx context.Context, userID string, sourceID int64) ([]SignedPage, error) {
 	return nil, domain.ErrNotFound
 }
@@ -140,7 +150,7 @@ func (s *Service) StartUpload(ctx context.Context, userID string, req StartUploa
 		return nil, domain.ErrNotFound
 	}
 	if source.Status != domain.StatusProcessing {
-		return nil, fmt.Errorf("source %d is not in processing state", source.ID)
+		return nil, domain.ErrInvalidTransition
 	}
 
 	key := uploadKeyFor(source.ID, req.Filename)
@@ -189,6 +199,11 @@ func (s *Service) CompleteUpload(ctx context.Context, userID string, jobID strin
 	// Si el job ya está en estado final, no volver a publicar (idempotencia)
 	if job.State == "uploaded" || job.State == "transcoding" || job.State == "uploading" || job.State == "completed" || job.State == "failed" {
 		return job, nil
+	}
+
+	// A second upload finishing later would replace media that was already reviewed.
+	if source.Status != domain.StatusProcessing {
+		return nil, domain.ErrInvalidTransition
 	}
 
 	// The presigned PUT cannot cap the size, so check before queueing.

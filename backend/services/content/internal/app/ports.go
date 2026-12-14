@@ -17,6 +17,10 @@ type SourceRepo interface {
 	SetReadyWithPlaylist(ctx context.Context, id int64, playlistKey string) error
 	ListReadyPages(ctx context.Context, sourceID int64) ([]PageInfo, error)
 	InsertPages(ctx context.Context, sourceID int64, pages []PageInfo) error
+	ListForReview(ctx context.Context, status domain.ReviewStatus, limit int) ([]ReviewItem, error)
+	// Review fails with domain.ErrInvalidTransition when the current state does
+	// not allow it; approval also needs finished media with no upload running.
+	Review(ctx context.Context, id int64, to domain.ReviewStatus, adminID, reason string) error
 }
 
 type ProviderRepo interface {
@@ -47,6 +51,7 @@ type EventPublisher interface {
 	PublishTranscodeCompleted(ctx context.Context, jobID string, sourceID int64) error
 	PublishTranscodeFailed(ctx context.Context, jobID string, sourceID int64, message string) error
 	PublishSourceReady(ctx context.Context, sourceID int64) error
+	PublishSourceTakenDown(ctx context.Context, sourceID int64) error
 }
 
 type PageInfo struct {

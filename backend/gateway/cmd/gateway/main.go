@@ -61,7 +61,8 @@ func main() {
 			catalogProxy.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.Path, "/sources/"),
 			strings.HasPrefix(r.URL.Path, "/provider"),
-			strings.HasPrefix(r.URL.Path, "/uploads"):
+			strings.HasPrefix(r.URL.Path, "/uploads"),
+			strings.HasPrefix(r.URL.Path, "/admin/"):
 			contentProxy.ServeHTTP(w, r)
 		default:
 			activityProxy.ServeHTTP(w, r)
@@ -129,5 +130,6 @@ func newRouter(auth, protected http.Handler) *http.ServeMux {
 	mux.Handle("/providers", protected)
 	mux.Handle("/uploads", protected)
 	mux.Handle("/uploads/", protected)
+	mux.Handle("/admin/", protected)
 	return mux
 }

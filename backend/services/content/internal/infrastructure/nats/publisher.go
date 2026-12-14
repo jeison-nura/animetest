@@ -15,6 +15,7 @@ const (
 	SubjectTranscodeCompleted = "transcode.completed"
 	SubjectTranscodeFailed    = "transcode.failed"
 	SubjectSourceReady        = "source.ready"
+	SubjectSourceTakenDown    = "source.taken_down"
 )
 
 type TranscodeRequest struct {
@@ -150,6 +151,11 @@ func (p *Publisher) PublishSourceReady(ctx context.Context, sourceID int64) erro
 		return fmt.Errorf("publish %s: no ack stream", SubjectSourceReady)
 	}
 	return nil
+}
+
+func (p *Publisher) PublishSourceTakenDown(ctx context.Context, sourceID int64) error {
+	// Same shape as source.ready: consumers only need the id.
+	return p.publish(ctx, SubjectSourceTakenDown, SourceReadyEvent{SourceID: sourceID})
 }
 
 func (p *Publisher) publish(ctx context.Context, subject string, event any) error {

@@ -9,7 +9,7 @@ import (
 
 func completeUploadWith(t *testing.T, storage *mockStorage) (*mockPublisher, *mockJobRepo, error) {
 	t.Helper()
-	sources := &mockSourceRepo{getByIDResult: &domain.Source{ID: 5, ProviderID: "p", OwnerID: strPtr("user-1")}}
+	sources := &mockSourceRepo{getByIDResult: &domain.Source{ID: 5, ProviderID: "p", OwnerID: strPtr("user-1"), Status: domain.StatusProcessing}}
 	jobs := &mockJobRepo{getResult: &domain.UploadJob{ID: "job-1", SourceID: 5, ObjectKey: "uploads/5/a.mp4"}}
 	publisher := &mockPublisher{}
 	providers := &mockProviderRepo{getBySlugResult: &domain.Provider{OwnerID: strPtr("user-1")}}

@@ -50,4 +50,7 @@ type Source struct {
 	ExternalURL string       `json:"-"`
 	Status      SourceStatus `json:"status"`
 	CreatedAt   time.Time    `json:"-"`
+
+	ReviewStatus ReviewStatus `json:"reviewStatus,omitempty"`
+	ProviderName string       `json:"providerName,omitempty"`
 }

@@ -35,7 +35,7 @@ func New(baseURL, token string, httpClient *http.Client) (*Client, error) {
 }
 
 func (c *Client) HasRole(ctx context.Context, userID string, role app.Role) (bool, error) {
-	if userID == "" || role != app.RolePublisher {
+	if userID == "" || (role != app.RolePublisher && role != app.RoleAdmin) {
 		return false, errors.New("invalid role check")
 	}
 	body, err := json.Marshal(struct {

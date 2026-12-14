@@ -4,7 +4,10 @@ import "context"
 
 type Role string
 
-const RolePublisher Role = "publisher"
+const (
+	RolePublisher Role = "publisher"
+	RoleAdmin     Role = "admin"
+)
 
 // RoleAuthorizer checks the authoritative Auth database for each privileged
 // action. A forwarded header or access-token snapshot is not sufficient.

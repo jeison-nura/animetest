@@ -37,7 +37,15 @@ type sourceRecord struct {
 	ExternalURL *string             `gorm:"column:external_url"`
 	Status      domain.SourceStatus `gorm:"column:status"`
 	CreatedAt   time.Time           `gorm:"column:created_at"`
+
+	ReviewStatus domain.ReviewStatus `gorm:"column:review_status"`
+	ReviewReason *string             `gorm:"column:review_reason"`
+	ProviderName *string             `gorm:"column:provider_name"`
 }
+
+// sourceColumns selects a source as s; provider_name needs a join with providers as p.
+const sourceColumns = "s.id, s.provider_id, s.entry_id, s.kind, s.number, s.title, s.language, s.quality, " +
+	"s.format, s.external_url, s.status, s.created_at, s.review_status, s.review_reason"
 
 func (r sourceRecord) domain() *domain.Source {
 	return &domain.Source{
@@ -46,6 +54,7 @@ func (r sourceRecord) domain() *domain.Source {
 		Language: r.Language, Quality: stringValue(r.Quality),
 		Format: r.Format, ExternalURL: stringValue(r.ExternalURL),
 		Status: r.Status, CreatedAt: r.CreatedAt,
+		ReviewStatus: r.ReviewStatus, ProviderName: stringValue(r.ProviderName),
 	}
 }
 
@@ -78,9 +87,8 @@ func (r *SourceRepo) Insert(ctx context.Context, source *domain.Source) error {
 
 func (r *SourceRepo) GetByID(ctx context.Context, id int64) (*domain.Source, error) {
 	var record sourceRecord
-	err := r.db.WithContext(ctx).Table("sources").
-		Select("id, provider_id, entry_id, kind, number, title, language, quality, format, external_url, status, created_at").
-		Where("id = ?", id).Take(&record).Error
+	err := r.db.WithContext(ctx).Table("sources AS s").Select(sourceColumns).
+		Where("s.id = ?", id).Take(&record).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, domain.ErrNotFound
 	}
@@ -92,11 +100,12 @@ func (r *SourceRepo) GetByID(ctx context.Context, id int64) (*domain.Source, err
 
 func (r *SourceRepo) ListByEntry(ctx context.Context, entryID int64, kind domain.SourceKind, number float64) ([]*domain.Source, error) {
 	var records []sourceRecord
-	err := r.db.WithContext(ctx).Table("sources").
-		Select("id, provider_id, entry_id, kind, number, title, language, quality, format, external_url, status, created_at").
-		Where("entry_id = ? AND kind = ? AND number = ? AND status IN ?",
-			entryID, kind, number, []domain.SourceStatus{domain.StatusReady, domain.StatusProcessing}).
-		Order("CASE WHEN provider_id = 'mnglib' THEN 0 ELSE 1 END, provider_id").
+	err := r.db.WithContext(ctx).Table("sources AS s").
+		Select(sourceColumns+", p.name AS provider_name").
+		Joins("JOIN providers p ON p.slug = s.provider_id AND p.status = 'active'").
+		Where("s.entry_id = ? AND s.kind = ? AND s.number = ? AND s.status = ? AND s.review_status = ?",
+			entryID, kind, number, domain.StatusReady, domain.ReviewApproved).
+		Order("lower(p.name), s.id").
 		Find(&records).Error
 	if err != nil {
 		return nil, fmt.Errorf("list sources for entry %d: %w", entryID, err)
@@ -132,6 +141,64 @@ func (r *SourceRepo) SetReadyWithPlaylist(ctx context.Context, id int64, playlis
 		return fmt.Errorf("set source %d ready: %w", id, err)
 	}
 	return nil
+}
+
+func (r *SourceRepo) ListForReview(ctx context.Context, status domain.ReviewStatus, limit int) ([]app.ReviewItem, error) {
+	var records []sourceRecord
+	err := r.db.WithContext(ctx).Table("sources AS s").
+		Select(sourceColumns+", p.name AS provider_name").
+		Joins("LEFT JOIN providers p ON p.slug = s.provider_id").
+		Where("s.review_status = ?", status).
+		Order("s.id").Limit(limit).
+		Find(&records).Error
+	if err != nil {
+		return nil, fmt.Errorf("list sources to review: %w", err)
+	}
+	items := make([]app.ReviewItem, 0, len(records))
+	for _, record := range records {
+		source := record.domain()
+		items = append(items, app.ReviewItem{
+			Source: *source, ExternalURL: source.ExternalURL, ReviewReason: stringValue(record.ReviewReason),
+		})
+	}
+	return items, nil
+}
+
+func (r *SourceRepo) Review(ctx context.Context, id int64, to domain.ReviewStatus, adminID, reason string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		query := tx.Table("sources").Where("id = ? AND review_status IN ?", id, domain.ReviewFrom(to))
+		if to == domain.ReviewApproved {
+			// Only finished media that nothing is about to overwrite.
+			query = query.Where("status = ?", domain.StatusReady).Where(
+				"NOT EXISTS (SELECT 1 FROM upload_jobs j WHERE j.source_id = sources.id AND j.state IN ?)",
+				[]string{"uploaded", "transcoding", "uploading"})
+		}
+		result := query.Updates(map[string]any{
+			"review_status": to,
+			"review_reason": gorm.Expr("NULLIF(?, '')", reason),
+			"reviewed_by":   adminID,
+			"reviewed_at":   gorm.Expr("now()"),
+			"updated_at":    gorm.Expr("now()"),
+		})
+		if result.Error != nil {
+			return fmt.Errorf("review source %d: %w", id, result.Error)
+		}
+		if result.RowsAffected == 0 {
+			var found int64
+			if err := tx.Table("sources").Where("id = ?", id).Count(&found).Error; err != nil {
+				return fmt.Errorf("review source %d: %w", id, err)
+			}
+			if found == 0 {
+				return domain.ErrNotFound
+			}
+			return domain.ErrInvalidTransition
+		}
+		if err := tx.Exec("INSERT INTO source_reviews (source_id, decision, admin_id, reason) VALUES (?, ?, ?, NULLIF(?, ''))",
+			id, to, adminID, reason).Error; err != nil {
+			return fmt.Errorf("record review of source %d: %w", id, err)
+		}
+		return nil
+	})
 }
 
 type chapterPageRecord struct {

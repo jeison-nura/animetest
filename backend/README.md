@@ -140,8 +140,25 @@ más `episodes` (anime) o `chapters` (manga); `rating` es numérico.
 | POST | `/uploads` | iniciar upload |
 | POST | `/uploads/{jobId}/complete` | completar upload |
 | GET | `/uploads/{jobId}` | estado del upload |
+| GET | `/admin/sources?review=pending_review` | cola de moderación (admin) |
+| POST | `/admin/sources/{id}/approve` | aprobar (solo media terminada; nunca la propia) |
+| POST | `/admin/sources/{id}/reject` | rechazar, con `reason` |
+| POST | `/admin/sources/{id}/takedown` | retirar, con `reason` |
 
 Rutas protegidas requieren header `Authorization: Bearer <accessToken>`.
+
+## Roles
+
+Nadie puede darse un rol desde la API. Un operador los asigna con la herramienta incluida en la imagen de Auth:
+
+```bash
+# el id del usuario
+docker compose -f deploy/docker-compose.yml exec postgres psql -U mnglib -d auth -c "select id from users where email='tu@correo'"
+# publisher o admin
+docker compose -f deploy/docker-compose.yml exec auth /bin/roles grant --user-id <id> --role admin --operator-id <quién>
+```
+
+Una fuente solo la ven los usuarios si su media terminó de procesarse y un admin la aprobó. El panel está en `/admin/moderation`.
 
 ## Detalles de seguridad
 

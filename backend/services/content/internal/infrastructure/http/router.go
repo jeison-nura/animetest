@@ -21,6 +21,12 @@ func NewRouter(handler *Handler) *Router {
 	mux.HandleFunc("POST /uploads/{jobId}/complete", handler.CompleteUpload)
 	mux.HandleFunc("GET /uploads/{jobId}", handler.GetUploadStatus)
 
+	// Admins
+	mux.HandleFunc("GET /admin/sources", handler.ListForReview)
+	mux.HandleFunc("POST /admin/sources/{id}/approve", handler.Approve)
+	mux.HandleFunc("POST /admin/sources/{id}/reject", handler.Reject)
+	mux.HandleFunc("POST /admin/sources/{id}/takedown", handler.Takedown)
+
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte("ok"))

@@ -18,6 +18,18 @@ type mockSourceRepo struct {
 	setStatusCalls int
 	lastStatus     domain.SourceStatus
 	lastInserted   *domain.Source
+	reviews        []domain.ReviewStatus
+	reviewErr      error
+}
+
+func (m *mockSourceRepo) ListForReview(context.Context, domain.ReviewStatus, int) ([]ReviewItem, error) {
+	return []ReviewItem{}, nil
+}
+func (m *mockSourceRepo) Review(_ context.Context, _ int64, to domain.ReviewStatus, _, _ string) error {
+	if m.reviewErr == nil {
+		m.reviews = append(m.reviews, to)
+	}
+	return m.reviewErr
 }
 
 func (m *mockSourceRepo) Insert(ctx context.Context, s *domain.Source) error {
@@ -112,6 +124,12 @@ type mockPublisher struct {
 	failedCalls    int
 	readyCalls     int
 	lastFailedErr  string
+	takenDown      []int64
+}
+
+func (m *mockPublisher) PublishSourceTakenDown(_ context.Context, sourceID int64) error {
+	m.takenDown = append(m.takenDown, sourceID)
+	return nil
 }
 
 type mockRoleAuthorizer struct {
