@@ -5,7 +5,7 @@ mod infrastructure;
 
 use std::sync::Arc;
 
-use sea_orm::{ConnectOptions, Database};
+use sea_orm::SqlxPostgresConnector;
 use sqlx::postgres::PgPoolOptions;
 
 use crate::config::Config;
@@ -22,7 +22,9 @@ async fn main() {
         .init();
 
     let config = Config::from_env();
-    config.validate().expect("invalid config");
+    if let Err(config::ConfigError(message)) = config.validate() {
+        panic!("invalid config: {message}");
+    }
 
     let pool = PgPoolOptions::new()
         .max_connections(10)
@@ -35,15 +37,9 @@ async fn main() {
         .run(&pool)
         .await
         .expect("migrations failed");
-    pool.close().await;
 
-    let mut options = ConnectOptions::new(&config.database_url);
-    options
-        .max_connections(10)
-        .connect_timeout(std::time::Duration::from_secs(10));
-    let db = Database::connect(options)
-        .await
-        .expect("SeaORM database connection failed");
+    // SeaORM runs on the pool the migrations used.
+    let db = SqlxPostgresConnector::from_sqlx_postgres_pool(pool);
 
     let state = AppState {
         repository: Arc::new(PostgresCatalogRepo::new(db)),

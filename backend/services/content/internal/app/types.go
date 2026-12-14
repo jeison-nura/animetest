@@ -1,22 +1,16 @@
 package app
 
 import (
-	"context"
 	"fmt"
 	"time"
 
 	"mnglib/content/internal/domain"
 )
 
-// ObjectStorage is the exported name retained for the composition root.
-type ObjectStorage = ObjectStore
-
 type Config struct {
 	MediaBucket    string
 	PresignTTL     time.Duration
 	MaxUploadBytes int64
-	InternalSlug   string
-	ExternalDomain string
 }
 
 type StreamHandle struct {
@@ -67,9 +61,4 @@ func playlistKeyFor(sourceID int64, format domain.SourceFormat) string {
 		return fmt.Sprintf("media/%d/master.mp4", sourceID)
 	}
 	return fmt.Sprintf("media/%d/hls/master.m3u8", sourceID)
-}
-
-// EnsureDependencies is retained for existing startup wiring.
-func (s *Service) EnsureDependencies(context.Context) error {
-	return nil
 }

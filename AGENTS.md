@@ -68,9 +68,8 @@ backend/services/<service>/
 - The gateway is the exception: it is an edge proxy, not a domain service, so it
   keeps `internal/{authmw,config,middleware,proxy}`.
 
-_Current state:_ Go services and the catalog still use `adapters/`. Rename to
-`infrastructure/` when you touch that package; do not add new code under
-`adapters/`.
+Add a use case to `app` only when it holds logic; a handler may call the
+repository port directly for a plain read or write.
 
 ### Frontend — feature-based
 
@@ -196,7 +195,7 @@ done.
 - Run `gofmt` and `go vet ./...`. Wrap errors with context (`fmt.Errorf("...: %w", err)`).
   Propagate `context.Context` through every layer.
 - Rust catalog mirrors the same layers: `src/domain`, `src/app`,
-  `src/infrastructure` (replace the current `src/adapters`). Keep axum handlers
+  `src/infrastructure`. Keep axum handlers
   thin, put logic in `app`/`domain`, and use parameterized `sqlx` queries. Run
   `cargo fmt` and `cargo clippy -- -D warnings`.
 - The gateway is an edge proxy: keep its `internal/{authmw,config,middleware,proxy}`

@@ -71,9 +71,10 @@ origin and API host are localhost/loopback and uses a distinct host-only
 
 Browser clients use `/auth/browser/login`, `/auth/browser/refresh` and
 `/auth/browser/logout`; refresh credentials do not appear in their JSON
-responses. Existing `/auth/login`, `/auth/refresh` and `/auth/logout` remain
-token-body endpoints for non-browser compatibility while the web client is
-migrated. Do not have the web app call those endpoints for refresh.
+responses. `/auth/login`, `/auth/refresh` and `/auth/logout` take and return
+tokens in the body and are the API for native (mobile and desktop) clients,
+which must keep the refresh token in the platform's secure storage. The web app
+must not use them for sessions.
 
 ## Signing key and JWKS rotation
 

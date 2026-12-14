@@ -35,9 +35,9 @@ puede adelantarse en cualquier momento; cuanto antes, mejor.
   legibles por JS.
 - **Refresh en varias pestañas:** se serializa con `navigator.locks` en el
   cliente. El backend mantiene la detección de reutilización tal cual.
-- **Login antiguo (`/auth/login` y `/auth/refresh` con token en el cuerpo):**
-  se elimina salvo que se decida mantenerlo para la app móvil. Esta decisión
-  bloquea la tarea 4.3.
+- **Login con token en el cuerpo (`/auth/login`, `/auth/refresh`, `/auth/logout`):**
+  se mantiene (decidido): la plataforma será multiplataforma y es la API de los
+  clientes nativos. La web usa las rutas `/auth/browser/*`.
 - **Sin dependencias nuevas** salvo un limitador si `x/time/rate` no basta.
 
 ## Riesgos

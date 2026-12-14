@@ -18,13 +18,26 @@ Infraestructura: PostgreSQL 17, NATS 2.11 y MinIO (S3-compatible) vía Docker Co
 ## Requisitos
 
 - Docker + docker compose (o el plugin `docker-compose`)
-- Go >= 1.24 (compilar en local)
-- Rust >= 1.80 (compilar Catalog en local)
+- Go >= 1.25 (compilar en local)
+- Rust >= 1.88 (compilar Catalog en local)
+- openssl (generar las claves la primera vez)
 - make (opcional)
 
 ## Correr todo
 
-Antes de la primera vez: copiar `deploy/.env.example` a `deploy/.env` y rellenar las claves y la clave RSA (instrucciones dentro del archivo). Sin ellas compose no arranca. Si ya tenías el volumen `pgdata` con la clave anterior, bórralo o cambia la clave en Postgres.
+La primera vez, crear `deploy/.env` (compose no arranca sin él):
+
+```bash
+cd backend
+cp deploy/.env.example deploy/.env
+for name in POSTGRES_PASSWORD MINIO_ROOT_PASSWORD NATS_PASSWORD SERVICE_ROLE_TOKEN; do
+  sed -i "s/^$name=.*/$name=$(openssl rand -hex 24)/" deploy/.env
+done
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out deploy/auth-private.pem
+chmod 644 deploy/auth-private.pem   # el contenedor de Auth corre como otro usuario
+```
+
+Si ya tenías el volumen `pgdata` con otra clave, cambia la clave en Postgres o borra el volumen.
 
 ```bash
 cd backend
@@ -34,7 +47,7 @@ make logs        # seguir logs
 make down        # detener todo
 ```
 
-Primera vez: los Dockerfiles ejecutan `go mod tidy` / cargo build dentro del build (necesita red una única vez).
+El primer build descarga dependencias (necesita red).
 
 Solo el gateway (`:8080`) escucha en la red. Postgres `:5432` y MinIO `:9000` (consola `:9001`, usuario `mnglib`) quedan en `127.0.0.1`; NATS no se publica.
 
@@ -60,9 +73,10 @@ Cada servicio se configura por variables de entorno (ver `deploy/docker-compose.
 | Método | Ruta | Descripción |
 |---|---|---|
 | POST | `/auth/register` | `{email, username, password}` |
-| POST | `/auth/login` | → `{accessToken, refreshToken, user}` |
+| POST | `/auth/login` | Clientes nativos → `{accessToken, refreshToken, user}` |
 | POST | `/auth/refresh` | `{refreshToken}` → nuevo par (rotación con detección de reuso) |
 | POST | `/auth/logout` | `{refreshToken}` → revoca |
+| POST | `/auth/browser/{login,refresh,logout}` | Web: el refresh token va en cookie `HttpOnly` |
 | GET | `/auth/.well-known/jwks.json` | claves públicas RS256 |
 | GET | `/healthz` | estado del gateway |
 
@@ -116,7 +130,9 @@ Rutas protegidas requieren header `Authorization: Bearer <accessToken>`.
 - Access token: JWT RS256, 15 min. El gateway valida firma (JWKS desde auth, refresco cada 10 min) y expiración.
 - Refresh tokens: opacos (32 bytes aleatorios), guardados hasheados (SHA-256), rotación en cada uso; reuso detectado → se revocan todas las sesiones del usuario.
 - Media: buckets privados en MinIO/S3; solo URLs firmadas de corta vida.
-- CORS restricto al origen del frontend; rate limit en gateway.
+- CORS restringido al origen del frontend; rate limit en el gateway (`RATE_LIMIT_RPM`, 120 por minuto por IP).
+- Login: 10 fallos por cuenta y dirección, 100 por cuenta, cada 15 minutos.
+- Subidas: máximo `MAX_UPLOAD_MB` (1024).
 
 ## Estructura
 

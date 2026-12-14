@@ -35,6 +35,7 @@ Ver `backend/docs/ARCHITECTURE.md` para la arquitectura completa.
 
 ```bash
 cd backend
+# la primera vez: crear deploy/.env como explica backend/README.md
 make up      # levanta postgres + nats + minio + todos los servicios + gateway
 make smoke   # health + register + login de prueba
 ```

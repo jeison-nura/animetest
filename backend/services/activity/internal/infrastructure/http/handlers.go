@@ -40,6 +40,8 @@ func writeErrorLog(w http.ResponseWriter, status int, message string, err error)
 	})
 }
 
+const recentActivityLimit = 5
+
 type listResponse struct {
 	CatalogID int64  `json:"catalogId"`
 	Status    string `json:"status"`
@@ -47,7 +49,7 @@ type listResponse struct {
 
 func (h *Handler) ListAnime(w http.ResponseWriter, r *http.Request) {
 	userID := UserIDFrom(r.Context())
-	entries, err := app.ListAnime(r.Context(), h.repo, userID)
+	entries, err := h.repo.ListAnime(r.Context(), userID)
 	if err != nil {
 		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 		return
@@ -62,7 +64,7 @@ func (h *Handler) ListAnime(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ListManga(w http.ResponseWriter, r *http.Request) {
 	userID := UserIDFrom(r.Context())
-	entries, err := app.ListManga(r.Context(), h.repo, userID)
+	entries, err := h.repo.ListManga(r.Context(), userID)
 	if err != nil {
 		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 		return
@@ -90,7 +92,7 @@ func (h *Handler) UpsertList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := app.UpsertListStatus(r.Context(), h.repo, userID, req.CatalogID, req.Kind, domain.ListStatus(req.Status)); err != nil {
+	if err := h.repo.UpsertListStatus(r.Context(), userID, req.CatalogID, req.Kind, domain.ListStatus(req.Status)); err != nil {
 		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 		return
 	}
@@ -114,12 +116,13 @@ func (h *Handler) UpsertProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	err := app.UpsertProgress(r.Context(), h.repo, userID, domain.Progress{
+	err := h.repo.UpsertProgress(r.Context(), userID, domain.Progress{
 		CatalogID: req.CatalogID,
 		Episode:   req.Episode,
 		Progress:  req.Progress,
 		Provider:  req.Provider,
-	}, h.now)
+		UpdatedAt: h.now(),
+	})
 	if err != nil {
 		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 		return
@@ -130,7 +133,7 @@ func (h *Handler) UpsertProgress(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) RecentActivity(w http.ResponseWriter, r *http.Request) {
 	userID := UserIDFrom(r.Context())
-	items, err := app.RecentActivity(r.Context(), h.repo, userID)
+	items, err := h.repo.RecentActivity(r.Context(), userID, recentActivityLimit)
 	if err != nil {
 		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 		return
@@ -140,7 +143,7 @@ func (h *Handler) RecentActivity(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) WatchHistory(w http.ResponseWriter, r *http.Request) {
 	userID := UserIDFrom(r.Context())
-	items, err := app.WatchHistory(r.Context(), h.repo, userID)
+	items, err := h.repo.WatchHistory(r.Context(), userID)
 	if err != nil {
 		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 		return
@@ -150,7 +153,7 @@ func (h *Handler) WatchHistory(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) ContinueWatching(w http.ResponseWriter, r *http.Request) {
 	userID := UserIDFrom(r.Context())
-	items, err := app.ContinueWatching(r.Context(), h.repo, userID)
+	items, err := h.repo.ContinueWatching(r.Context(), userID)
 	if err != nil {
 		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 		return
@@ -160,7 +163,7 @@ func (h *Handler) ContinueWatching(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Stats(w http.ResponseWriter, r *http.Request) {
 	userID := UserIDFrom(r.Context())
-	stats, err := app.ProfileStats(r.Context(), h.repo, userID)
+	stats, err := h.repo.Stats(r.Context(), userID)
 	if err != nil {
 		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 		return
@@ -170,7 +173,7 @@ func (h *Handler) Stats(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) GenreAffinities(w http.ResponseWriter, r *http.Request) {
 	userID := UserIDFrom(r.Context())
-	affinities, err := app.GenreAffinities(r.Context(), h.repo, userID)
+	affinities, err := h.repo.GenreAffinities(r.Context(), userID)
 	if err != nil {
 		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 		return
@@ -180,7 +183,7 @@ func (h *Handler) GenreAffinities(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Achievements(w http.ResponseWriter, r *http.Request) {
 	userID := UserIDFrom(r.Context())
-	achievements, err := app.Achievements(r.Context(), h.repo, userID)
+	achievements, err := h.repo.Achievements(r.Context(), userID)
 	if err != nil {
 		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 		return
@@ -197,7 +200,7 @@ func (h *Handler) Settings(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnprocessableEntity, "invalid body")
 			return
 		}
-		if err := app.UpsertSettings(r.Context(), h.repo, userID, s); err != nil {
+		if err := h.repo.UpsertSettings(r.Context(), userID, s); err != nil {
 			writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 			return
 		}
@@ -205,7 +208,7 @@ func (h *Handler) Settings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	settings, err := app.GetSettings(r.Context(), h.repo, userID)
+	settings, err := h.repo.Settings(r.Context(), userID)
 	if err != nil {
 		writeErrorLog(w, http.StatusInternalServerError, "internal error", err)
 		return

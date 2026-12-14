@@ -131,11 +131,3 @@ func newRouter(auth, protected http.Handler) *http.ServeMux {
 	mux.Handle("/uploads/", protected)
 	return mux
 }
-
-func writeNotDeployed(w http.ResponseWriter, service string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusServiceUnavailable)
-	w.Write([]byte(`{"error":{"code":"not_deployed","message":"` + service + ` is not deployed yet"}}`))
-}
-
-var _ = writeNotDeployed
