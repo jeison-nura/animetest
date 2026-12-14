@@ -37,7 +37,7 @@ const (
 )
 
 type Source struct {
-	ID          int64        `json:"-"`
+	ID          int64        `json:"id"`
 	ProviderID  string       `json:"providerId"`
 	OwnerID     *string      `json:"-"`
 	EntryID     int64        `json:"entryId"`
