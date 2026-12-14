@@ -28,7 +28,7 @@ El número entre corchetes es el hallazgo de la auditoría del 2026-12-13.
   *Hecho cuando:* desde el host, un `curl -T` al `uploadUrl` devuelto por
   `POST /uploads` sube el archivo.
 
-- [ ] **1.3 Contrato API único entre web y backend** [3]
+- [x] **1.3 Contrato API único entre web y backend** [3]
   Definir las formas en `backend/README.md`. Catalog: `episodes`/`chapters` en
   vez de `episodeCount`/`chapterCount`, `rating` numérico. Activity: listas y
   "continuar viendo" con los campos que la web necesita (o mapeo en

@@ -55,6 +55,8 @@ func main() {
 
 	protected := verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.URL.Path == "/me/profile" && r.Method == http.MethodGet:
+			authmw.Profile(w, r)
 		case strings.HasPrefix(r.URL.Path, "/catalog/"):
 			catalogProxy.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.Path, "/sources/"),

@@ -63,6 +63,10 @@ mod tests {
             unreachable!()
         }
 
+        fn entries(&self, _: Vec<i64>) -> BoxFuture<'_, Result<Vec<CatalogEntry>, CatalogError>> {
+            unreachable!()
+        }
+
         fn search<'a>(
             &'a self,
             query: &'a str,

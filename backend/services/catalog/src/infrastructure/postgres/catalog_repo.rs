@@ -115,6 +115,20 @@ impl CatalogRepository for PostgresCatalogRepo {
         })
     }
 
+    fn entries(&self, ids: Vec<i64>) -> BoxFuture<'_, Result<Vec<CatalogEntry>, CatalogError>> {
+        Box::pin(async move {
+            let rows = entries::Entity::find()
+                .filter(entries::Column::Id.is_in(ids.clone()))
+                .all(&self.db)
+                .await
+                .map_err(persistence_error)?;
+            let genres_by_entry = self.genres_by_entries(&ids).await?;
+            rows.into_iter()
+                .map(|row| to_domain_entry(row, &genres_by_entry))
+                .collect()
+        })
+    }
+
     fn search<'a>(
         &'a self,
         query: &'a str,

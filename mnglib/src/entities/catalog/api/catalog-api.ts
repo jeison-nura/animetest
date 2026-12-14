@@ -9,6 +9,10 @@ import type {
 } from "../model/types";
 import * as catalogMocks from "./mock-catalog";
 
+const MAX_IDS_PER_REQUEST = 100;
+
+type ProgressRow = { catalogId: number; episode: string; progress: number };
+
 export const catalogApi = {
   async getHeroSlides(): Promise<HeroSlide[]> {
     if (isMockMode()) {
@@ -23,7 +27,35 @@ export const catalogApi = {
       await mockDelay();
       return catalogMocks.getContinueWatching();
     }
-    return http.get<WatchProgressItem[]>("/me/continue-watching");
+    const rows = await http.get<ProgressRow[]>("/me/continue-watching");
+    const entries = await catalogApi.getEntries(rows.map((row) => row.catalogId));
+    return rows.flatMap((row) => {
+      const entry = entries.get(row.catalogId);
+      if (!entry) return [];
+      return {
+        id: row.catalogId,
+        catalogId: row.catalogId,
+        title: entry.title,
+        episode: row.episode,
+        progress: row.progress,
+        totalEps: "episodes" in entry ? entry.episodes : entry.chapters,
+        color: entry.color,
+      };
+    });
+  },
+
+  /** Real backend only. Ids the catalog does not know are absent from the map. */
+  async getEntries(ids: number[]): Promise<Map<number, CatalogEntry>> {
+    const unique = [...new Set(ids)];
+    const requests: Promise<CatalogEntry[]>[] = [];
+    for (let start = 0; start < unique.length; start += MAX_IDS_PER_REQUEST) {
+      const chunk = unique.slice(start, start + MAX_IDS_PER_REQUEST);
+      requests.push(
+        http.get<CatalogEntry[]>("/catalog/entries", { query: { ids: chunk.join(",") } })
+      );
+    }
+    const entries = (await Promise.all(requests)).flat();
+    return new Map(entries.map((entry) => [entry.id, entry]));
   },
 
   async getTopPicks(): Promise<AnimeEntry[]> {

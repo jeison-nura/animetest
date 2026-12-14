@@ -1,7 +1,7 @@
 import type { CatalogEntry } from "@entities/catalog";
 
 export interface User {
-  id: number;
+  id: number | string;
   username: string;
   handle: string;
   email?: string;

@@ -1,6 +1,8 @@
 import { http, isMockMode, mockDelay } from "@shared/api";
 
-import type { AnimeEntry, MangaEntry } from "@entities/catalog";
+import { catalogApi } from "@entities/catalog/api/catalog-api";
+import type { AnimeEntry, CatalogEntry, MangaEntry } from "@entities/catalog";
+import { getInitials } from "@/shared/lib/get-initials";
 
 import type {
   Achievement,
@@ -13,13 +15,30 @@ import type {
 } from "../model/types";
 import * as userMocks from "./mock-user";
 
+type ListRow = { catalogId: number; status: string };
+
+// The backend stores list rows only; titles and covers live in the catalog.
+async function getList<TEntry extends CatalogEntry>(
+  kind: "anime" | "manga"
+): Promise<UserListEntry<TEntry>[]> {
+  const rows = await http.get<ListRow[]>(`/me/lists/${kind}`);
+  const entries = await catalogApi.getEntries(rows.map((row) => row.catalogId));
+  return rows.flatMap((row) => {
+    const entry = entries.get(row.catalogId) as TEntry | undefined;
+    const { status } = row;
+    if (!entry || (status !== "completed" && status !== "inProgress")) return [];
+    return { entry, status };
+  });
+}
+
 export const userApi = {
   async getProfile(): Promise<User> {
     if (isMockMode()) {
       await mockDelay();
       return userMocks.getProfile();
     }
-    return http.get<User>("/me/profile");
+    const user = await http.get<User>("/me/profile");
+    return { ...user, initials: getInitials(user.username, 2).toUpperCase() };
   },
 
   async getProfileStats(): Promise<ProfileStat[]> {
@@ -75,7 +94,7 @@ export const userApi = {
       await mockDelay();
       return userMocks.getMyAnimeList();
     }
-    return http.get<UserListEntry<AnimeEntry>[]>("/me/lists/anime");
+    return getList<AnimeEntry>("anime");
   },
 
   async getMyMangaList(): Promise<UserListEntry<MangaEntry>[]> {
@@ -83,6 +102,6 @@ export const userApi = {
       await mockDelay();
       return userMocks.getMyMangaList();
     }
-    return http.get<UserListEntry<MangaEntry>[]>("/me/lists/manga");
+    return getList<MangaEntry>("manga");
   },
 };

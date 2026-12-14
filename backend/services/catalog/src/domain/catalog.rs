@@ -53,8 +53,11 @@ pub struct CatalogEntry {
     pub title: String,
     pub description: Option<String>,
     pub year: i32,
+    #[serde(with = "rust_decimal::serde::float")]
     pub rating: rust_decimal::Decimal,
+    #[serde(rename = "episodes", skip_serializing_if = "Option::is_none")]
     pub episode_count: Option<i32>,
+    #[serde(rename = "chapters", skip_serializing_if = "Option::is_none")]
     pub chapter_count: Option<i32>,
     pub color: String,
     pub is_new: bool,
@@ -97,5 +100,37 @@ impl Pagination {
             limit,
             offset: (page.max(1) - 1) * limit,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Field names and types the web client reads (mnglib/src/entities/catalog).
+    #[test]
+    fn entry_serializes_the_web_contract() {
+        let entry = CatalogEntry {
+            id: 7,
+            kind: EntryKind::Manga,
+            slug: "berserk".into(),
+            title: "Berserk".into(),
+            description: None,
+            year: 1989,
+            rating: rust_decimal::Decimal::new(94, 1),
+            episode_count: None,
+            chapter_count: Some(374),
+            color: "#000000".into(),
+            is_new: false,
+            related_id: None,
+            genres: vec![],
+        };
+
+        let json = serde_json::to_value(entry).unwrap();
+
+        assert_eq!(json["rating"], serde_json::json!(9.4));
+        assert_eq!(json["chapters"], serde_json::json!(374));
+        // The web tells manga from anime by which key exists.
+        assert!(json.get("episodes").is_none());
     }
 }

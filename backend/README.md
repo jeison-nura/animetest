@@ -73,16 +73,21 @@ Cada servicio se configura por variables de entorno (ver `deploy/docker-compose.
 | GET | `/catalog/trending` | tendencias |
 | GET | `/catalog/top-manga` | top manga |
 | GET | `/catalog/entries/{id}` | detalle de entry |
+| GET | `/catalog/entries?ids=1,2` | varias entries (máx. 100); omite las desconocidas |
 | GET | `/catalog/search?q=&kind=anime|manga` | búsqueda paginada |
+
+Forma de una entry: `{id, kind, slug, title, description, year, rating, color, isNew, relatedId, genres}`
+más `episodes` (anime) o `chapters` (manga); `rating` es numérico.
 
 ### Activity (requiere JWT)
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/me/lists/anime` / `/me/lists/manga` | listas del usuario |
+| GET | `/me/profile` | `{id, username, handle, email}` del token (lo responde el gateway) |
+| GET | `/me/lists/anime` / `/me/lists/manga` | `[{catalogId, status}]`; la web une con el catálogo |
 | POST | `/me/lists` | crear/actualizar entrada |
 | POST | `/me/progress` | actualizar progreso |
-| GET | `/me/continue-watching` | continuar viendo |
+| GET | `/me/continue-watching` | `[{catalogId, episode, progress, provider, updatedAt}]` |
 | GET | `/me/activity/recent` / `history` | actividad reciente / historial |
 | GET | `/me/profile/stats` / `genre-affinities` | stats de perfil |
 | GET | `/me/achievements` | logros |

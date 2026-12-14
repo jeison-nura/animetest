@@ -65,6 +65,20 @@ pub async fn entry(
     ))
 }
 
+#[derive(serde::Deserialize)]
+pub struct EntriesQuery {
+    pub ids: String,
+}
+
+pub async fn entries(
+    State(state): State<AppState>,
+    Query(query): Query<EntriesQuery>,
+) -> Result<Json<Vec<CatalogEntry>>, ApiError> {
+    Ok(Json(
+        crate::app::get_entries(state.repository.as_ref(), &query.ids).await?,
+    ))
+}
+
 pub async fn search(
     State(state): State<AppState>,
     Query(query): Query<SearchQuery>,

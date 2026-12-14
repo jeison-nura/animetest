@@ -8,7 +8,7 @@ mod trending;
 use crate::domain::{CatalogEntry, CatalogError, EntryKind, HeroSlide, Pagination};
 use futures_util::future::BoxFuture;
 
-pub use entry::get_entry;
+pub use entry::{get_entries, get_entry};
 pub use hero_slides::get_hero_slides;
 pub use search::search_catalog;
 pub use top_manga::get_top_manga;
@@ -21,6 +21,7 @@ pub trait CatalogRepository: Send + Sync {
     fn trending(&self, limit: i64) -> BoxFuture<'_, Result<Vec<CatalogEntry>, CatalogError>>;
     fn top_manga(&self, limit: i64) -> BoxFuture<'_, Result<Vec<CatalogEntry>, CatalogError>>;
     fn entry(&self, id: i64) -> BoxFuture<'_, Result<Option<CatalogEntry>, CatalogError>>;
+    fn entries(&self, ids: Vec<i64>) -> BoxFuture<'_, Result<Vec<CatalogEntry>, CatalogError>>;
     fn search<'a>(
         &'a self,
         query: &'a str,
