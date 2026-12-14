@@ -168,3 +168,18 @@ func TestUpsertProgressPreservesProvidedTimestamp(t *testing.T) {
 		t.Fatalf("unmet SQL expectations: %v", err)
 	}
 }
+
+func TestSettingsReturnsDefaultsForANewUser(t *testing.T) {
+	db, mock := newMockGORM(t)
+	repo := NewRepo(db)
+	mock.ExpectQuery(regexp.QuoteMeta(`FROM "user_settings" WHERE user_id = $1`)).
+		WillReturnRows(sqlmock.NewRows([]string{"display_name", "email", "language", "country"}))
+
+	settings, err := repo.Settings(context.Background(), "new-user")
+	if err != nil {
+		t.Fatalf("Settings() error = %v", err)
+	}
+	if *settings != (domain.UserSettings{Language: "English"}) {
+		t.Fatalf("Settings() = %#v, want defaults", settings)
+	}
+}

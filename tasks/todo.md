@@ -44,7 +44,7 @@ El número entre corchetes es el hallazgo de la auditoría del 2026-12-13.
   *Hecho cuando:* ambas páginas renderizan con sesión iniciada contra el
   backend real, y el E2E en modo mock sigue pasando.
 
-- [ ] **1.5 Ajustes por defecto para usuarios nuevos** [6]
+- [x] **1.5 Ajustes por defecto para usuarios nuevos** [6]
   `activity/internal/infrastructure/postgres/repo.go` `Settings`: si no hay
   fila, devolver valores por defecto en vez de error.
   *Hecho cuando:* un test de repo con usuario sin fila obtiene 200 y valores

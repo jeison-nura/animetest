@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -263,6 +264,10 @@ func (r *Repo) Settings(ctx context.Context, userID string) (*domain.UserSetting
 	err := r.db.WithContext(ctx).Table("user_settings").
 		Select("display_name, email, language, country").
 		Where("user_id = ?", userID).Take(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		// Same default as the column; nothing is stored until the user saves.
+		return &domain.UserSettings{Language: "English"}, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("get user settings: %w", err)
 	}
