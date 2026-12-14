@@ -52,6 +52,8 @@ El número entre corchetes es el hallazgo de la auditoría del 2026-12-13.
 
 **Checkpoint 1:** `make up`, registro, login y navegación completa sin errores
 en consola ni 4xx/5xx inesperados.
+Verificado: stack completo, subida y transcodificación de punta a punta y recorrido en navegador.
+Los 401 al recargar son esperados (el token solo vive en memoria y se renueva).
 
 ## Fase 2 — Seguridad
 
