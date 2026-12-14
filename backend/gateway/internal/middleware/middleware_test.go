@@ -198,3 +198,27 @@ func TestBodyLimit_PassesSmallBody(t *testing.T) {
 		t.Errorf("expected 200, got %d", rec.Code)
 	}
 }
+
+func TestRateLimit_ForwardsResolvedClientIPOverClientValue(t *testing.T) {
+	cases := []struct {
+		name, peer, xff, want string
+		trusted               []string
+	}{
+		{"behind trusted proxy", "172.30.250.2:5000", "203.0.113.50", "203.0.113.50", []string{"172.30.250.2"}},
+		{"direct client", "198.51.100.7:5000", "203.0.113.50", "198.51.100.7", nil},
+	}
+	for _, tc := range cases {
+		var got []string
+		handler := RateLimit(NewRateLimiter(10, 10), tc.trusted, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			got = r.Header.Values("X-Client-IP")
+		}))
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.RemoteAddr = tc.peer
+		req.Header.Set("X-Forwarded-For", tc.xff)
+		req.Header.Set("X-Client-IP", "6.6.6.6")
+		handler.ServeHTTP(httptest.NewRecorder(), req)
+		if len(got) != 1 || got[0] != tc.want {
+			t.Errorf("%s: X-Client-IP = %v, want [%s]", tc.name, got, tc.want)
+		}
+	}
+}

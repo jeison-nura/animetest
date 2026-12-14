@@ -169,6 +169,9 @@ func RateLimit(rl *RateLimiter, trustedProxies []string, next http.Handler) http
 			}
 		}
 
+		// Upstreams trust this header, so it replaces whatever the client sent.
+		r.Header.Set("X-Client-IP", key)
+
 		if !rl.allow(key) {
 			w.Header().Set("Retry-After", "60")
 			WriteError(w, http.StatusTooManyRequests, "rate_limited", "too many requests")

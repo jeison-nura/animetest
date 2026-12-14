@@ -56,21 +56,22 @@ func TestBrowserStatusTellsOutagesApart(t *testing.T) {
 	}
 }
 
-func TestClientIPComesFromTheLastForwardedHop(t *testing.T) {
+func TestClientIPComesFromTheGatewayHeader(t *testing.T) {
 	var got string
 	handler := ClientIPMiddleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		got = clientIP(r)
 	}))
 	request := httptest.NewRequest(http.MethodPost, "/", nil)
 	request.RemoteAddr = "172.18.0.9:5000"
+	// X-Forwarded-For holds the proxy chain, so it never identifies the client.
+	request.Header.Set("X-Forwarded-For", "1.1.1.1, 2.2.2.2")
 	handler.ServeHTTP(httptest.NewRecorder(), request)
 	if got != "172.18.0.9" {
 		t.Errorf("without header: %q", got)
 	}
-	// Earlier entries come from the client; only the gateway's own is trusted.
-	request.Header.Set("X-Forwarded-For", "1.1.1.1, 2.2.2.2")
+	request.Header.Set("X-Client-IP", "203.0.113.50")
 	handler.ServeHTTP(httptest.NewRecorder(), request)
-	if got != "2.2.2.2" {
+	if got != "203.0.113.50" {
 		t.Errorf("with header: %q", got)
 	}
 }
