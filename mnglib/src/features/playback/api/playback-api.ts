@@ -5,6 +5,7 @@ export type Source = {
   providerName?: string;
   language: string;
   quality?: string;
+  format?: string;
 };
 
 export type StreamGrant = {
@@ -24,13 +25,13 @@ export type Resume = { episode: number; progress: number };
 type ProgressRow = { catalogId: number; episode: string; progress: number };
 
 export const playbackApi = {
-  async listSources(entryId: number, episode: number): Promise<Source[]> {
+  async listSources(entryId: number, number: number, kind: "episode" | "chapter" = "episode"): Promise<Source[]> {
     if (isMockMode()) {
       await mockDelay();
       return [{ id: 0, providerName: "Demo", language: "es" }];
     }
     return http.get<Source[]>(`/sources/entry/${entryId}`, {
-      query: { kind: "episode", number: episode },
+      query: { kind, number },
     });
   },
 
@@ -42,11 +43,12 @@ export const playbackApi = {
     return http.get<StreamGrant>(`/sources/media/${sourceId}/stream`);
   },
 
-  async getResume(catalogId: number): Promise<Resume | null> {
+  async getResume(catalogId: number, unit: "Episode" | "Chapter" = "Episode"): Promise<Resume | null> {
     if (isMockMode()) return null;
     const rows = await http.get<ProgressRow[]>("/me/continue-watching");
     const row = rows.find((candidate) => candidate.catalogId === catalogId);
-    const episode = Number(/^Episode (\d+)$/.exec(row?.episode ?? "")?.[1]);
+    const [label, number] = (row?.episode ?? "").split(" ");
+    const episode = label === unit ? Number(number) : 0;
     return row && episode > 0 ? { episode, progress: row.progress } : null;
   },
 

@@ -1,1 +1,0 @@
-export { MangaReader } from "./ui/manga-reader";

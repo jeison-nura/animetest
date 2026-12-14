@@ -99,18 +99,23 @@ Límite: tras retirar una fuente, los segmentos ya firmados valen hasta
 
 ## Fase 4 — Manga de punta a punta
 
-- [ ] **4.1 Subida de un capítulo**
+- [x] **4.1 Subida de un capítulo**
   Varias imágenes por URLs firmadas (o un archivo comprimido), con límite de
   número y tamaño.
   *Hecho cuando:* tests rechazan tipos y tamaños no permitidos con 422.
-- [ ] **4.2 Procesado de páginas en el worker**
+- [x] **4.2 Procesado de páginas en el worker**
   Validar que son imágenes, convertir a WebP, guardar en orden con
   `InsertPages`, marcar la fuente `ready`.
   *Hecho cuando:* test con imágenes reales genera las páginas en orden.
-- [ ] **4.3 Lector con páginas reales**
+- [x] **4.3 Lector con páginas reales**
   `GET /sources/media/{id}/pages` firma cada página; `/read/[id]` las muestra,
   con navegación por teclado y en móvil.
   *Hecho cuando:* E2E: subir, aprobar, leer y retomar.
+
+Ruling: el capítulo se sube como un solo `.zip`/`.cbz`, no imagen por imagen;
+usa el mismo flujo que el video.
+Límite: la tira larga no guarda el progreso. Content no comprueba que un
+capítulo pertenezca a una obra de tipo manga.
 
 ## Fase 5 — Catálogo y eventos
 

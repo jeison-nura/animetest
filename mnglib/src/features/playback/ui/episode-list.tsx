@@ -5,17 +5,18 @@ import { cn } from "@/shared/lib/cn";
 type EpisodeListProps = {
   total: number;
   current: number;
-  onSelect: (episode: number) => void;
+  onSelect: (number: number) => void;
+  unit?: "Episode" | "Chapter";
 };
 
-function EpisodeList({ total, current, onSelect }: EpisodeListProps) {
+function EpisodeList({ total, current, onSelect, unit = "Episode" }: EpisodeListProps) {
   return (
     <section
-      aria-label="Episodes"
+      aria-label={`${unit}s`}
       className="rounded-xl border border-line-soft bg-card p-5"
     >
       <h3 className="mb-4 flex items-baseline justify-between font-display text-sm font-bold uppercase tracking-widest text-ink-faint">
-        Episodes
+        {unit}s
         <span className="text-[10px] font-semibold tracking-normal text-ink-ghost">
           {total} total
         </span>
@@ -30,7 +31,7 @@ function EpisodeList({ total, current, onSelect }: EpisodeListProps) {
               key={episode}
               type="button"
               aria-pressed={isActive}
-              aria-label={`Episode ${episode}`}
+              aria-label={`${unit} ${episode}`}
               onClick={() => onSelect(episode)}
               className={cn(
                 "flex size-9 items-center justify-center rounded-lg border text-xs font-semibold transition-colors duration-200",

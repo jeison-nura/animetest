@@ -1,27 +1,29 @@
 "use client";
 
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeftIcon } from "lucide-react";
 
 import { catalogApi, RelatedAdaptationSection } from "@entities/catalog";
-import { MangaReader } from "@widgets/manga-reader";
+import { EpisodeList, playbackApi } from "@features/playback";
+import { ChapterReader } from "@features/reading";
 import { useAsyncData } from "@/shared/lib/use-async-data";
 import { AsyncError, PageLoader } from "@/shared/ui";
 
-const CHAPTER_NUMBER = 1;
-
 function ReadView({ id }: { id: number }) {
   const router = useRouter();
+  const [picked, setPicked] = useState<number | null>(null);
   const { data, isLoading, error, refetch } = useAsyncData(
     useCallback(async () => {
       const entry = await catalogApi.getCatalogEntry(id);
       if (!entry) return { entry: null };
-      const [related] = await Promise.all([
+      const [related, resume] = await Promise.all([
         entry.relatedId ? catalogApi.getCatalogEntry(entry.relatedId) : null,
+        // Losing the saved position must not stop reading.
+        playbackApi.getResume(id, "Chapter").catch(() => null),
       ]);
-      return { entry, related };
+      return { entry, related, resume };
     }, [id])
   );
 
@@ -42,8 +44,9 @@ function ReadView({ id }: { id: number }) {
     return <p className="p-10 text-center text-sm text-ink-muted">This title does not exist.</p>;
   }
 
-  const { entry, related } = data;
+  const { entry, related, resume } = data;
   if (!("chapters" in entry)) return <PageLoader />;
+  const chapter = picked ?? Math.min(resume?.episode ?? 1, entry.chapters);
 
   return (
     <div className="min-h-screen bg-night">
@@ -57,18 +60,23 @@ function ReadView({ id }: { id: number }) {
         </Link>
         <div>
           <h1 className="font-display text-lg font-bold text-white">
-            Chapter {CHAPTER_NUMBER}
+            Chapter {chapter}
           </h1>
-          <p className="text-xs text-ink-faint">{entry.title} · Official</p>
+          <p className="text-xs text-ink-faint">{entry.title}</p>
         </div>
       </header>
 
       <div className="mx-auto max-w-5xl px-6 pb-10">
-        <MangaReader
+        <ChapterReader
+          key={chapter}
+          entryId={id}
+          chapter={chapter}
           title={entry.title}
-          chapterLabel="Chapter 1"
-          accentColor={entry.color}
+          startPercent={resume?.episode === chapter ? resume.progress : 0}
         />
+        <div className="mt-5">
+          <EpisodeList unit="Chapter" total={entry.chapters} current={chapter} onSelect={setPicked} />
+        </div>
         {entry.description && (
           <p className="mx-auto mt-5 max-w-2xl text-center text-sm leading-relaxed text-ink-muted">
             {entry.description}

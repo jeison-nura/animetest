@@ -7,6 +7,9 @@ import { ApiError } from "@shared/api";
 const { list, decide } = vi.hoisted(() => ({ list: vi.fn(), decide: vi.fn() }));
 
 vi.mock("../api/moderation-api", () => ({ moderationApi: { list, decide } }));
+vi.mock("@features/reading", () => ({
+  PagePreview: ({ sourceId }: { sourceId: number }) => <p>pages of {sourceId}</p>,
+}));
 vi.mock("@features/playback", () => ({
   VideoPlayer: ({ sourceId }: { sourceId: number }) => <p>preview {sourceId}</p>,
 }));

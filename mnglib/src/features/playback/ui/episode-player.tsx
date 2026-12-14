@@ -3,9 +3,10 @@
 import { useCallback, useRef, useState } from "react";
 
 import { useAsyncData } from "@/shared/lib/use-async-data";
-import { AsyncError, Button, PageLoader } from "@/shared/ui";
+import { AsyncError, PageLoader } from "@/shared/ui";
 
 import { playbackApi, type Source } from "../api/playback-api";
+import { ProviderPicker } from "./provider-picker";
 import { VideoPlayer } from "./video-player";
 
 type EpisodePlayerProps = {
@@ -58,24 +59,14 @@ function EpisodePlayer({ entryId, episode, title, startAtPercent = 0 }: EpisodeP
         startAtPercent={position}
         onProgress={(progress) => save(selected, progress)}
       />
-      <div role="group" aria-label="Providers" className="flex flex-wrap gap-2">
-        {data.map((source) => (
-          <Button
-            key={source.id}
-            size="sm"
-            variant={source.id === selected.id ? "default" : "outline"}
-            aria-pressed={source.id === selected.id}
-            onClick={() => {
-              setPosition(latest.current); // switching keeps your place
-              setChosen(source.id);
-            }}
-          >
-            {[source.providerName, source.language, source.quality && `${source.quality}p`]
-              .filter(Boolean)
-              .join(" · ")}
-          </Button>
-        ))}
-      </div>
+      <ProviderPicker
+        sources={data}
+        selectedId={selected.id}
+        onSelect={(id) => {
+          setPosition(latest.current); // switching keeps your place
+          setChosen(id);
+        }}
+      />
     </div>
   );
 }
