@@ -51,6 +51,16 @@ function validate(data: RegisterFormData): FormErrors {
   return errors;
 }
 
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null;
+
+  return (
+    <p role="alert" className="text-xs text-red-400">
+      {message}
+    </p>
+  );
+}
+
 function RegisterForm({ onSubmit, error }: RegisterFormProps) {
   const [form, setForm] = useState<RegisterFormData>({
     email: "",
@@ -74,23 +84,14 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
 
     setIsPending(true);
     try {
-      const { confirmPassword: _confirmPassword, ...registrationData } = form;
-      await onSubmit?.(registrationData);
+      await onSubmit?.({
+        email: form.email,
+        username: form.username,
+        password: form.password,
+      });
     } finally {
       setIsPending(false);
     }
-  }
-
-  function FieldError({ name }: { name: keyof RegisterFormData }) {
-    const message = errors[name];
-
-    if (!message) return null;
-
-    return (
-      <p role="alert" className="text-xs text-red-400">
-        {message}
-      </p>
-    );
   }
 
   return (
@@ -118,7 +119,7 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
               aria-invalid={Boolean(errors.email)}
               required
             />
-            <FieldError name="email" />
+            <FieldError message={errors.email} />
           </div>
 
           <div className="flex flex-col gap-2">
@@ -135,7 +136,7 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
               aria-invalid={Boolean(errors.username)}
               required
             />
-            <FieldError name="username" />
+            <FieldError message={errors.username} />
           </div>
 
           <div className="flex flex-col gap-2">
@@ -153,7 +154,7 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
               aria-invalid={Boolean(errors.password)}
               required
             />
-            <FieldError name="password" />
+            <FieldError message={errors.password} />
           </div>
 
           <div className="flex flex-col gap-2">
@@ -173,7 +174,7 @@ function RegisterForm({ onSubmit, error }: RegisterFormProps) {
               aria-invalid={Boolean(errors.confirmPassword)}
               required
             />
-            <FieldError name="confirmPassword" />
+            <FieldError message={errors.confirmPassword} />
           </div>
 
           <Button type="submit" disabled={isPending}>

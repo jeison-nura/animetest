@@ -1,6 +1,30 @@
 import { tokenStorage } from "./token-storage";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
+let pendingRefresh: Promise<string | null> | null = null;
+
+function refreshAccessToken(): Promise<string | null> {
+  if (!pendingRefresh) {
+    pendingRefresh = (async () => {
+      const response = await fetch(`${API_BASE_URL}/auth/browser/refresh`, {
+        method: "POST",
+        credentials: "include",
+      });
+      if (!response.ok) return null;
+      const data: unknown = await response.json();
+      if (
+        typeof data !== "object" || data === null ||
+        !("accessToken" in data) || typeof data.accessToken !== "string" ||
+        data.accessToken === ""
+      ) return null;
+      tokenStorage.set(data.accessToken);
+      return data.accessToken;
+    })().finally(() => {
+      pendingRefresh = null;
+    });
+  }
+  return pendingRefresh;
+}
 
 export function isMockMode(): boolean {
   return API_BASE_URL === "";
@@ -46,7 +70,8 @@ function buildUrl(path: string, query?: RequestOptions["query"]): string {
 async function request<TResponse>(
   method: HttpMethod,
   path: string,
-  options: RequestOptions = {}
+  options: RequestOptions = {},
+  retried = false
 ): Promise<TResponse> {
   const headers = new Headers({ Accept: "application/json" });
   const token = tokenStorage.get();
@@ -76,27 +101,21 @@ async function request<TResponse>(
     }
 
     if (response.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
-      try {
-        const refreshResponse = await fetch(`${API_BASE_URL}/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify({ refreshToken: getRefreshToken() }),
-        });
-
-        if (refreshResponse.ok) {
-          const data = await refreshResponse.json();
-          tokenStorage.set(data.accessToken);
-          setRefreshToken(data.refreshToken);
-          return request<TResponse>(method, path, options);
+      if (!retried) {
+        try {
+          // A later 401 may arrive after another request already rotated the cookie.
+          const currentToken = tokenStorage.get();
+          if (token && currentToken !== token) {
+            if (currentToken) return request<TResponse>(method, path, options, true);
+          } else if (await refreshAccessToken()) {
+            return request<TResponse>(method, path, options, true);
+          }
+        } catch {
+          // A failed refresh leaves the original 401 as the visible request error.
         }
-      } catch {
-        // Refresh failed; fall through to logout
       }
 
       tokenStorage.clear();
-      clearRefreshToken();
-      window.location.assign("/login");
     }
     throw new ApiError(
       response.status,
@@ -110,22 +129,6 @@ async function request<TResponse>(
   }
 
   return (await response.json()) as TResponse;
-}
-
-function getRefreshToken(): string | null {
-  if (typeof document === "undefined") return null;
-  const match = document.cookie.match(/mnglib_refresh=([^;]*)/);
-  return match ? match[1] : null;
-}
-
-function setRefreshToken(token: string): void {
-  if (typeof document === "undefined") return;
-  document.cookie = `mnglib_refresh=${token}; path=/; max-age=2592000; samesite=lax`;
-}
-
-function clearRefreshToken(): void {
-  if (typeof document === "undefined") return;
-  document.cookie = "mnglib_refresh=; path=/; max-age=0";
 }
 
 export const http = {

@@ -4,6 +4,7 @@ import { useCallback } from "react";
 
 import { catalogApi } from "@entities/catalog";
 import { userApi } from "@entities/user";
+import { LogoutButton } from "@features/auth";
 import { useAsyncData } from "@/shared/lib/use-async-data";
 import { AsyncError, PageLoader } from "@/shared/ui";
 import { ProfileView } from "@widgets/profile";
@@ -51,26 +52,39 @@ function ProfilePageView() {
   );
 
   if (error) {
-    return <AsyncError onRetry={refetch} />;
+    return (
+      <>
+        <LogoutButton />
+        <AsyncError onRetry={refetch} />
+      </>
+    );
   }
 
   if (isLoading || !data) {
-    return <PageLoader />;
+    return (
+      <>
+        <LogoutButton />
+        <PageLoader />
+      </>
+    );
   }
 
   return (
-    <ProfileView
-      profile={data.profile}
-      stats={data.stats}
-      genreAffinities={data.genreAffinities}
-      recentActivity={data.recentActivity}
-      watchHistory={data.watchHistory}
-      achievements={data.achievements}
-      settings={data.settings}
-      currentlyWatching={data.currentlyWatching.slice(0, 3)}
-      myAnimeList={data.myAnimeList}
-      myMangaList={data.myMangaList}
-    />
+    <>
+      <LogoutButton />
+      <ProfileView
+        profile={data.profile}
+        stats={data.stats}
+        genreAffinities={data.genreAffinities}
+        recentActivity={data.recentActivity}
+        watchHistory={data.watchHistory}
+        achievements={data.achievements}
+        settings={data.settings}
+        currentlyWatching={data.currentlyWatching.slice(0, 3)}
+        myAnimeList={data.myAnimeList}
+        myMangaList={data.myMangaList}
+      />
+    </>
   );
 }
 

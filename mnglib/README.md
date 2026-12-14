@@ -4,15 +4,15 @@ Aplicación web de anime y manga construida con Next.js (App Router), React, Typ
 
 ## Requisitos
 
-- Node.js >= 18
-- npm (o pnpm)
+- Node.js compatible con las versiones fijadas en `package.json`
+- pnpm (`pnpm-lock.yaml` es el lockfile principal; no usar npm install)
 
 ## Puesta en marcha
 
 ```bash
-npm install
+pnpm install --frozen-lockfile
 cp .env.example .env.local
-npm run dev
+pnpm dev
 ```
 
 Abre `http://localhost:3000`.
@@ -32,11 +32,11 @@ Ver `.env.example` y `.env.local.example`.
 ## Scripts
 
 ```bash
-npm run dev         # servidor de desarrollo
-npm run build       # build de producción
-npm run start       # servir build de producción
-npm run lint        # ESLint
-npm run typecheck   # TypeScript
+pnpm dev           # servidor de desarrollo
+pnpm build         # build de producción
+pnpm start         # servir build de producción
+pnpm lint          # ESLint
+pnpm typecheck     # TypeScript
 ```
 
 ## Estructura

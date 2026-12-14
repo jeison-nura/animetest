@@ -10,7 +10,6 @@ import {
 
 export type LoginResponse = {
   accessToken: string;
-  refreshToken: string;
   user: User;
 };
 
@@ -75,38 +74,25 @@ export const authApi = {
     if (isMockMode()) {
       await mockDelay();
       const user = await userApi.getProfile();
-      const response: LoginResponse = { accessToken: "mock-session-token", refreshToken: "", user };
+      const response: LoginResponse = { accessToken: "mock-session-token", user };
       tokenStorage.set(response.accessToken);
       return response;
     }
 
-    const response = await http.post<LoginResponse>("/auth/login", {
+    const response = await http.post<LoginResponse>("/auth/browser/login", {
       body: { email, password },
     });
     tokenStorage.set(response.accessToken);
-    setRefreshTokenCookie(response.refreshToken);
     return response;
   },
 
   async logout(): Promise<void> {
-    tokenStorage.clear();
-    clearRefreshTokenCookie();
-
     if (!isMockMode()) {
-      await http.post<void>("/auth/logout").catch(() => undefined);
+      await http.post<void>("/auth/browser/logout");
     }
+    tokenStorage.clear();
   },
 };
-
-function setRefreshTokenCookie(token: string): void {
-  if (typeof document === "undefined" || !token) return;
-  document.cookie = `mnglib_refresh=${token}; path=/; max-age=2592000; samesite=lax`;
-}
-
-function clearRefreshTokenCookie(): void {
-  if (typeof document === "undefined") return;
-  document.cookie = "mnglib_refresh=; path=/; max-age=0";
-}
 
 function getRegistrationStatusError(status: number): string | null {
   switch (status) {
