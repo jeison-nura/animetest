@@ -46,8 +46,8 @@ Gateway disponible en `http://localhost:8080`.
 ```bash
 cd mnglib
 cp .env.example .env.local     # dejar vacío = modo mock; apuntar a gateway para API real
-npm install
-npm run dev
+pnpm install --frozen-lockfile
+pnpm dev
 ```
 
 Disponible en `http://localhost:3000`.
@@ -61,6 +61,8 @@ Disponible en `http://localhost:3000`.
 
 ## Documentación
 
+- Visión del producto, estado real y hoja de ruta: `PLATFORM_ROADMAP.md`
+- Especificaciones pequeñas del MVP: `specs/README.md`
 - Arquitectura: `backend/docs/ARCHITECTURE.md`
 - Frontend: `mnglib/README.md`
 - Backend: `backend/README.md`
