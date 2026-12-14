@@ -91,7 +91,9 @@ func BodyLimit(maxBytes int64, next http.Handler) http.Handler {
 type RateLimiter struct {
 	mu       sync.Mutex
 	visitors map[string]*visitor
-	limit    int
+	perSecond int // refill rate
+	burst     int // bucket capacity
+	now       func() time.Time
 }
 
 type visitor struct {
@@ -99,10 +101,14 @@ type visitor struct {
 	lastRef time.Time
 }
 
-func NewRateLimiter(requestsPerMinute int) *RateLimiter {
+// NewRateLimiter is a token bucket per key: up to burst requests at once,
+// refilled at perSecond.
+func NewRateLimiter(perSecond, burst int) *RateLimiter {
 	rl := &RateLimiter{
-		visitors: make(map[string]*visitor),
-		limit:    requestsPerMinute,
+		visitors:  make(map[string]*visitor),
+		perSecond: perSecond,
+		burst:     burst,
+		now:       time.Now,
 	}
 	go rl.cleanup()
 	return rl
@@ -128,17 +134,13 @@ func (rl *RateLimiter) allow(key string) bool {
 
 	v, exists := rl.visitors[key]
 	if !exists {
-		rl.visitors[key] = &visitor{tokens: float64(rl.limit) - 1, lastRef: time.Now()}
+		rl.visitors[key] = &visitor{tokens: float64(rl.burst) - 1, lastRef: rl.now()}
 		return true
 	}
 
-	elapsed := time.Since(v.lastRef)
-	refill := elapsed.Minutes() * float64(rl.limit)
-	v.tokens += refill
-	if v.tokens > float64(rl.limit) {
-		v.tokens = float64(rl.limit)
-	}
-	v.lastRef = time.Now()
+	now := rl.now()
+	v.tokens = min(v.tokens+now.Sub(v.lastRef).Seconds()*float64(rl.perSecond), float64(rl.burst))
+	v.lastRef = now
 
 	if v.tokens < 1 {
 		return false

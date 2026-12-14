@@ -37,7 +37,7 @@ func TestProviderCreationRoutesThroughProtectedGatewayHandler(t *testing.T) {
 
 // Without CORS headers the browser hides the 429 and reports a network failure.
 func TestRateLimitRejectionsAreReadableByTheWebApp(t *testing.T) {
-	handler := wrap(slog.New(slog.NewTextHandler(io.Discard, nil)), middleware.NewRateLimiter(1),
+	handler := wrap(slog.New(slog.NewTextHandler(io.Discard, nil)), middleware.NewRateLimiter(1, 1),
 		config.Config{AllowedOrigin: "https://web.test", BodyLimitMB: 1},
 		http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 

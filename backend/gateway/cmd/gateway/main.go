@@ -51,7 +51,7 @@ func main() {
 		os.Exit(1)
 	}
 	verifier := authmw.NewVerifier(keyStore)
-	limiter := middleware.NewRateLimiter(cfg.RateLimitRPM)
+	limiter := middleware.NewRateLimiter(cfg.RateLimitPerSecond, cfg.RateLimitBurst)
 
 	protected := verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {

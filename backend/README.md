@@ -130,7 +130,7 @@ Rutas protegidas requieren header `Authorization: Bearer <accessToken>`.
 - Access token: JWT RS256, 15 min. El gateway valida firma (JWKS desde auth, refresco cada 10 min) y expiración.
 - Refresh tokens: opacos (32 bytes aleatorios), guardados hasheados (SHA-256), rotación en cada uso; reuso detectado → se revocan todas las sesiones del usuario.
 - Media: buckets privados en MinIO/S3; solo URLs firmadas de corta vida.
-- CORS restringido al origen del frontend; rate limit en el gateway (`RATE_LIMIT_RPM`, 120 por minuto por IP).
+- CORS restringido al origen del frontend; rate limit por IP en el gateway (token bucket: ráfaga `RATE_LIMIT_BURST`=200, recarga `RATE_LIMIT_PER_SECOND`=10).
 - Login: 10 fallos por cuenta y dirección, 100 por cuenta, cada 15 minutos.
 - Subidas: máximo `MAX_UPLOAD_MB` (1024).
 

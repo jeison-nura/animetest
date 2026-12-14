@@ -16,7 +16,8 @@ type Config struct {
 	ActivityServiceURL string
 	ContentServiceURL  string
 	AllowedOrigin      string
-	RateLimitRPM       int
+	RateLimitPerSecond int
+	RateLimitBurst     int
 	BodyLimitMB        int
 	JWKSRefreshEvery   time.Duration
 	TrustedProxies     []string
@@ -30,7 +31,8 @@ func Load() Config {
 		ActivityServiceURL: envOr("ACTIVITY_SERVICE_URL", "http://localhost:8083"),
 		ContentServiceURL:  envOr("CONTENT_SERVICE_URL", "http://localhost:8084"),
 		AllowedOrigin:      envOr("ALLOWED_ORIGIN", "http://localhost:3000"),
-		RateLimitRPM:       envInt("RATE_LIMIT_RPM", 120),
+		RateLimitPerSecond: envInt("RATE_LIMIT_PER_SECOND", 10),
+		RateLimitBurst:     envInt("RATE_LIMIT_BURST", 200),
 		BodyLimitMB:        envInt("BODY_LIMIT_MB", 10),
 		JWKSRefreshEvery:   envDuration("JWKS_REFRESH_INTERVAL", 10*time.Minute),
 		TrustedProxies:     envList("TRUSTED_PROXIES"),
@@ -44,8 +46,8 @@ func (c Config) Validate() error {
 	if c.AuthServiceURL == "" {
 		return errors.New("AUTH_SERVICE_URL is required")
 	}
-	if c.RateLimitRPM <= 0 {
-		return errors.New("RATE_LIMIT_RPM must be positive")
+	if c.RateLimitPerSecond <= 0 || c.RateLimitBurst <= 0 {
+		return errors.New("RATE_LIMIT_PER_SECOND and RATE_LIMIT_BURST must be positive")
 	}
 	if c.BodyLimitMB <= 0 {
 		return errors.New("BODY_LIMIT_MB must be positive")

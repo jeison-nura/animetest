@@ -4,10 +4,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestRateLimit_AllowsWithinLimit(t *testing.T) {
-	rl := NewRateLimiter(10)
+	rl := NewRateLimiter(1, 10)
 	handler := RateLimit(rl, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -23,7 +24,7 @@ func TestRateLimit_AllowsWithinLimit(t *testing.T) {
 }
 
 func TestRateLimit_BlocksAfterLimit(t *testing.T) {
-	rl := NewRateLimiter(3)
+	rl := NewRateLimiter(1, 3)
 	handler := RateLimit(rl, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -47,30 +48,33 @@ func TestRateLimit_BlocksAfterLimit(t *testing.T) {
 	}
 }
 
-func TestRateLimit_RefillsOverTime(t *testing.T) {
-	rl := NewRateLimiter(60) // 1 req/sec
-	handler := RateLimit(rl, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-	}))
-
-	// Use all
-	for i := 0; i < 60; i++ {
-		req := httptest.NewRequest("GET", "/test", nil)
-		rec := httptest.NewRecorder()
-		handler.ServeHTTP(rec, req)
+func TestRateLimit_BurstAndRefillAreSeparate(t *testing.T) {
+	limiter := NewRateLimiter(10, 3)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	now := start
+	limiter.now = func() time.Time { return now }
+	allowed := func() (count int) {
+		for limiter.allow("ip") {
+			count++
+		}
+		return count
 	}
 
-	// Should be blocked
-	req := httptest.NewRequest("GET", "/test", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	if rec.Code != http.StatusTooManyRequests {
-		t.Error("expected block after exhaustion")
+	if got := allowed(); got != 3 {
+		t.Fatalf("burst = %d, want 3", got)
+	}
+	now = now.Add(200 * time.Millisecond) // 10 per second: two tokens back
+	if got := allowed(); got != 2 {
+		t.Fatalf("after 200ms = %d, want 2", got)
+	}
+	now = now.Add(time.Hour)
+	if got := allowed(); got != 3 {
+		t.Fatalf("after a long pause = %d, want the burst of 3", got)
 	}
 }
 
 func TestRateLimit_TrustedProxyUsesXFF(t *testing.T) {
-	rl := NewRateLimiter(1)
+	rl := NewRateLimiter(1, 1)
 	handler := RateLimit(rl, []string{"10.0.0.1"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
@@ -97,7 +101,7 @@ func TestRateLimit_TrustedProxyUsesXFF(t *testing.T) {
 }
 
 func TestRateLimit_ReconnectDoesNotResetClientBudget(t *testing.T) {
-	handler := RateLimit(NewRateLimiter(1), nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := RateLimit(NewRateLimiter(1, 1), nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	for i, addr := range []string{"192.0.2.8:12345", "192.0.2.8:54321"} {
@@ -116,7 +120,7 @@ func TestRateLimit_ReconnectDoesNotResetClientBudget(t *testing.T) {
 }
 
 func TestRateLimit_UntrustedHeaderAndPortCannotResetBudget(t *testing.T) {
-	handler := RateLimit(NewRateLimiter(1), []string{"10.0.0.1"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := RateLimit(NewRateLimiter(1, 1), []string{"10.0.0.1"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	for i, addr := range []string{"192.0.2.8:12345", "192.0.2.8:54321"} {
@@ -136,7 +140,7 @@ func TestRateLimit_UntrustedHeaderAndPortCannotResetBudget(t *testing.T) {
 }
 
 func TestRateLimit_TrustedProxyIgnoresUnverifiedForwardedPrefix(t *testing.T) {
-	handler := RateLimit(NewRateLimiter(1), []string{"10.0.0.1"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := RateLimit(NewRateLimiter(1, 1), []string{"10.0.0.1"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	for i, forwarded := range []string{"203.0.113.1, 192.0.2.8", "203.0.113.2, 192.0.2.8"} {
@@ -156,7 +160,7 @@ func TestRateLimit_TrustedProxyIgnoresUnverifiedForwardedPrefix(t *testing.T) {
 }
 
 func TestRateLimit_UntrustedProxyUsesRemoteAddr(t *testing.T) {
-	rl := NewRateLimiter(1)
+	rl := NewRateLimiter(1, 1)
 	handler := RateLimit(rl, []string{"10.0.0.1"}, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	}))
