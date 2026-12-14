@@ -100,7 +100,7 @@ Pendiente: recorrido en navegador.
 
 ## Fase 3 — Robustez
 
-- [ ] **3.1 Refresh coordinado entre pestañas** [5]
+- [x] **3.1 Refresh coordinado entre pestañas** [5]
   `mnglib/src/shared/api/http-client.ts`: envolver el refresh en
   `navigator.locks.request("mnglib-refresh", …)`; dentro del lock, si otra
   pestaña ya renovó, reutilizar el resultado (por ejemplo vía

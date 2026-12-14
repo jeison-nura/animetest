@@ -127,3 +127,43 @@ describe("refresh during an outage", () => {
     expect(tokenStorage.get()).toBe("old-access");
   });
 });
+
+describe("refresh across tabs", () => {
+  it("never has two tabs rotating the session cookie at the same time", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.test");
+    vi.stubGlobal("window", {});
+    let queue: Promise<unknown> = Promise.resolve();
+    const locks = {
+      request: (_name: string, task: () => Promise<unknown>) => {
+        const run = queue.then(task);
+        queue = run.catch(() => undefined);
+        return run;
+      },
+    };
+    vi.stubGlobal("navigator", { locks });
+    let inFlight = 0;
+    let mostAtOnce = 0;
+    let rotations = 0;
+    vi.stubGlobal("fetch", vi.fn(async (input: string, init?: RequestInit) => {
+      if (input.endsWith("/auth/browser/refresh")) {
+        mostAtOnce = Math.max(mostAtOnce, ++inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        inFlight--;
+        return new Response(JSON.stringify({ accessToken: `access-${++rotations}` }), { status: 200 });
+      }
+      const authorized = new Headers(init?.headers).has("Authorization");
+      return new Response("{}", { status: authorized ? 200 : 401 });
+    }));
+    const openTab = async () => {
+      vi.resetModules();
+      return (await import("./http-client")).http;
+    };
+    const first = await openTab();
+    const second = await openTab();
+
+    await Promise.all([first.get("/me/profile"), second.get("/me/profile")]);
+
+    expect(rotations).toBe(2);
+    expect(mostAtOnce).toBe(1);
+  });
+});

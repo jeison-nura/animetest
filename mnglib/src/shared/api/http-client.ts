@@ -3,25 +3,32 @@ import { tokenStorage } from "./token-storage";
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 let pendingRefresh: Promise<string | null> | null = null;
 
+async function requestNewAccessToken(): Promise<string | null> {
+  const response = await fetch(`${API_BASE_URL}/auth/browser/refresh`, {
+    method: "POST",
+    credentials: "include",
+  });
+  // An outage says nothing about the session: keep it and report the failure.
+  if (response.status >= 500) throw new ApiError(response.status, "Session refresh unavailable");
+  if (!response.ok) return null;
+  const data: unknown = await response.json();
+  if (
+    typeof data !== "object" || data === null ||
+    !("accessToken" in data) || typeof data.accessToken !== "string" ||
+    data.accessToken === ""
+  ) return null;
+  tokenStorage.set(data.accessToken);
+  return data.accessToken;
+}
+
 function refreshAccessToken(): Promise<string | null> {
   if (!pendingRefresh) {
-    pendingRefresh = (async () => {
-      const response = await fetch(`${API_BASE_URL}/auth/browser/refresh`, {
-        method: "POST",
-        credentials: "include",
-      });
-      // An outage says nothing about the session: keep it and report the failure.
-      if (response.status >= 500) throw new ApiError(response.status, "Session refresh unavailable");
-      if (!response.ok) return null;
-      const data: unknown = await response.json();
-      if (
-        typeof data !== "object" || data === null ||
-        !("accessToken" in data) || typeof data.accessToken !== "string" ||
-        data.accessToken === ""
-      ) return null;
-      tokenStorage.set(data.accessToken);
-      return data.accessToken;
-    })().finally(() => {
+    // Tabs share the refresh cookie, and replaying a rotated one ends the session.
+    // Taking turns means each tab sends the cookie the previous one received.
+    const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+    pendingRefresh = (
+      locks ? locks.request("mnglib-refresh", requestNewAccessToken) : requestNewAccessToken()
+    ).finally(() => {
       pendingRefresh = null;
     });
   }
