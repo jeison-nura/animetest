@@ -35,3 +35,17 @@ func TestHasherRunsABoundedNumberOfHashes(t *testing.T) {
 		t.Fatalf("Verify() = %v, %v", ok, err)
 	}
 }
+
+func TestVerifyWithoutAnAccountStillDoesTheWork(t *testing.T) {
+	hasher := NewArgon2Hasher()
+	if ok, err := hasher.Verify(context.Background(), "secret123", ""); ok || err != nil {
+		t.Fatalf("Verify() = %v, %v", ok, err)
+	}
+	for i := 0; i < maxConcurrentHashes; i++ {
+		hasher.slots <- struct{}{}
+	}
+	hasher.wait = 50 * time.Millisecond
+	if _, err := hasher.Verify(context.Background(), "secret123", ""); !errors.Is(err, domain.ErrBusy) {
+		t.Fatalf("no hashing was attempted: %v", err)
+	}
+}

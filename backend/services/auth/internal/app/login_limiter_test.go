@@ -92,3 +92,32 @@ func TestManyAddressesStillHitTheAccountCeiling(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+// Flooding the table with made-up emails must not reset a blocked account.
+func TestFloodingTheLimiterKeepsBlockedCounters(t *testing.T) {
+	limiter := newLoginLimiter()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < maxLoginFailures; i++ {
+		limiter.reserve("target@b.io", "ip", now)
+	}
+	for i := 0; i < 5*maxTrackedKeys; i++ {
+		limiter.reserve(fmt.Sprintf("%d@b.io", i), "ip", now)
+	}
+
+	if len(limiter.attempts) > maxTrackedKeys {
+		t.Fatalf("tracked %d keys", len(limiter.attempts))
+	}
+	if limiter.reserve("target@b.io", "ip", now) {
+		t.Fatal("the flood reset the blocked counter")
+	}
+}
+
+// An unknown email must cost the same and fail the same way as a real one.
+func TestUnknownEmailsAreCheckedLikeRealOnes(t *testing.T) {
+	users := &mockUserRepo{getByEmailErr: domain.ErrInvalidCredentials}
+	svc := newTestService(users, &mockRefreshRepo{}, &mockHasher{err: domain.ErrBusy}, &mockIssuer{})
+
+	if _, err := svc.Login(t.Context(), "nobody@b.io", "secret123"); !errors.Is(err, domain.ErrBusy) {
+		t.Fatalf("error = %v, want the same busy error a real account gets", err)
+	}
+}

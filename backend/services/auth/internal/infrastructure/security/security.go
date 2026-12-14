@@ -74,7 +74,12 @@ func (h *Argon2Hasher) Hash(ctx context.Context, password string) (string, error
 }
 
 // Verify returns an error only when the password could not be checked.
+// An empty encoded hash means there is no account: it does the same work and fails.
 func (h *Argon2Hasher) Verify(ctx context.Context, password, encoded string) (bool, error) {
+	if encoded == "" {
+		_, err := h.derive(ctx, []byte(password), make([]byte, argonSaltLen), argonTime, argonMemory, argonThreads, argonKeyLen)
+		return false, err
+	}
 	var version int
 	var memory, time uint32
 	var threads uint8

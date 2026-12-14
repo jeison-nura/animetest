@@ -13,6 +13,7 @@ const (
 	maxAccountFailures = 100
 	loginWindow        = 15 * time.Minute
 	maxTrackedKeys     = 100_000
+	evictionSample     = 8
 )
 
 type clientIPKey struct{}
@@ -75,12 +76,24 @@ func (l *loginLimiter) recent(key string, now time.Time) []time.Time {
 
 func (l *loginLimiter) store(key string, times []time.Time) {
 	if _, known := l.attempts[key]; !known && len(l.attempts) >= maxTrackedKeys {
-		for victim := range l.attempts { // map order is random
-			delete(l.attempts, victim)
+		l.evict()
+	}
+	l.attempts[key] = times
+}
+
+// evict drops the least used of a few random keys. A flood of one-off emails
+// then pushes out its own entries, not the counters close to the limit.
+func (l *loginLimiter) evict() {
+	victim, fewest, sampled := "", 0, 0
+	for key, times := range l.attempts { // map order is random
+		if sampled == 0 || len(times) < fewest {
+			victim, fewest = key, len(times)
+		}
+		if sampled++; sampled == evictionSample {
 			break
 		}
 	}
-	l.attempts[key] = times
+	delete(l.attempts, victim)
 }
 
 // release forgets an attempt that never got to check the password.

@@ -109,20 +109,24 @@ func (s *Service) Login(ctx context.Context, email, password string) (domain.Tok
 	}
 
 	user, err := s.users.GetByEmail(ctx, email)
-	if errors.Is(err, domain.ErrInvalidCredentials) || (err == nil && user == nil) {
-		return domain.TokenPair{}, domain.ErrInvalidCredentials
-	}
-	if err != nil {
+	if err != nil && !errors.Is(err, domain.ErrInvalidCredentials) {
 		s.logins.release(email, ip)
 		return domain.TokenPair{}, err
 	}
 
-	ok, err := s.hasher.Verify(ctx, password, user.PasswordHash)
+	// Unknown emails are verified too (empty hash), so they take as long and
+	// fail the same way: the response must not say whether an account exists.
+	found := err == nil && user != nil
+	var passwordHash string
+	if found {
+		passwordHash = user.PasswordHash
+	}
+	ok, err := s.hasher.Verify(ctx, password, passwordHash)
 	if err != nil {
 		s.logins.release(email, ip)
 		return domain.TokenPair{}, err
 	}
-	if !ok {
+	if !ok || !found {
 		return domain.TokenPair{}, domain.ErrInvalidCredentials
 	}
 	s.logins.reset(email, ip)
