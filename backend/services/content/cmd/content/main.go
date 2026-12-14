@@ -66,13 +66,14 @@ func main() {
 	logger.Info("nats connected", "url", cfg.NatsURL)
 
 	objectStore, err := storage.NewObjectStore(ctx, storage.StorageConfig{
-		Provider:     cfg.StorageProvider,
-		Endpoint:     cfg.StorageEndpoint,
-		Region:       cfg.StorageRegion,
-		AccessKey:    cfg.StorageAccessKey,
-		SecretKey:    cfg.StorageSecretKey,
-		UsePathStyle: cfg.StorageUsePathStyle,
-		Bucket:       cfg.MediaBucket,
+		Provider:       cfg.StorageProvider,
+		Endpoint:       cfg.StorageEndpoint,
+		PublicEndpoint: cfg.StoragePublicEndpoint,
+		Region:         cfg.StorageRegion,
+		AccessKey:      cfg.StorageAccessKey,
+		SecretKey:      cfg.StorageSecretKey,
+		UsePathStyle:   cfg.StorageUsePathStyle,
+		Bucket:         cfg.MediaBucket,
 	})
 	if err != nil {
 		logger.Error("storage setup failed", "error", err)

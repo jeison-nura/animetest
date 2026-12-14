@@ -12,32 +12,34 @@ import (
 )
 
 type Config struct {
-	Port                string
-	DatabaseURL         string
-	NatsURL             string
-	StorageProvider     string
-	StorageEndpoint     string
-	StorageRegion       string
-	StorageAccessKey    string
-	StorageSecretKey    string
-	StorageUsePathStyle bool
-	MediaBucket         string
-	PresignTTL          time.Duration
+	Port                  string
+	DatabaseURL           string
+	NatsURL               string
+	StorageProvider       string
+	StorageEndpoint       string
+	StoragePublicEndpoint string
+	StorageRegion         string
+	StorageAccessKey      string
+	StorageSecretKey      string
+	StorageUsePathStyle   bool
+	MediaBucket           string
+	PresignTTL            time.Duration
 }
 
 func Load() Config {
 	return Config{
-		Port:          envOr("PORT", "8084"),
-		DatabaseURL:   envOr("DATABASE_URL", "postgres://mnglib:mnglib_dev@localhost:5432/content?sslmode=disable"),
-		NatsURL:       envOr("NATS_URL", "nats://localhost:4222"),
-		StorageProvider:     envOr("STORAGE_PROVIDER", "s3"),
-		StorageEndpoint:     envOr("STORAGE_ENDPOINT", "http://localhost:9000"),
-		StorageRegion:       envOr("STORAGE_REGION", "us-east-1"),
-		StorageAccessKey:    envOr("STORAGE_ACCESS_KEY", "mnglib"),
-		StorageSecretKey:    envOr("STORAGE_SECRET_KEY", "mnglib_dev"),
-		StorageUsePathStyle: envOr("STORAGE_PATH_STYLE", "true") == "true",
-		MediaBucket:         envOr("MEDIA_BUCKET", "media"),
-		PresignTTL:          envDuration("PRESIGN_TTL", time.Hour),
+		Port:                  envOr("PORT", "8084"),
+		DatabaseURL:           envOr("DATABASE_URL", "postgres://mnglib:mnglib_dev@localhost:5432/content?sslmode=disable"),
+		NatsURL:               envOr("NATS_URL", "nats://localhost:4222"),
+		StorageProvider:       envOr("STORAGE_PROVIDER", "s3"),
+		StorageEndpoint:       envOr("STORAGE_ENDPOINT", "http://localhost:9000"),
+		StoragePublicEndpoint: os.Getenv("STORAGE_PUBLIC_ENDPOINT"),
+		StorageRegion:         envOr("STORAGE_REGION", "us-east-1"),
+		StorageAccessKey:      envOr("STORAGE_ACCESS_KEY", "mnglib"),
+		StorageSecretKey:      envOr("STORAGE_SECRET_KEY", "mnglib_dev"),
+		StorageUsePathStyle:   envOr("STORAGE_PATH_STYLE", "true") == "true",
+		MediaBucket:           envOr("MEDIA_BUCKET", "media"),
+		PresignTTL:            envDuration("PRESIGN_TTL", time.Hour),
 	}
 }
 

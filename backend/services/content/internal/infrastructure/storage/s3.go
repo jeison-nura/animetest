@@ -16,6 +16,7 @@ import (
 
 type S3Storage struct {
 	client     *s3.Client
+	presigner  *s3.PresignClient
 	bucket     string
 	downloader *manager.Downloader
 	uploader   *manager.Uploader
@@ -41,6 +42,7 @@ func NewS3Storage(ctx context.Context, endpoint, region, accessKey, secretKey, b
 
 	return &S3Storage{
 		client:     client,
+		presigner:  s3.NewPresignClient(client),
 		bucket:     bucket,
 		downloader: manager.NewDownloader(client),
 		uploader:   manager.NewUploader(client),
@@ -83,8 +85,7 @@ func (s *S3Storage) Upload(ctx context.Context, key, srcPath string) error {
 }
 
 func (s *S3Storage) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	presign := s3.NewPresignClient(s.client)
-	req, err := presign.PresignGetObject(ctx, &s3.GetObjectInput{
+	req, err := s.presigner.PresignGetObject(ctx, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(key),
 	}, s3.WithPresignExpires(ttl))
@@ -95,8 +96,7 @@ func (s *S3Storage) PresignGet(ctx context.Context, key string, ttl time.Duratio
 }
 
 func (s *S3Storage) PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error) {
-	presign := s3.NewPresignClient(s.client)
-	req, err := presign.PresignPutObject(ctx, &s3.PutObjectInput{
+	req, err := s.presigner.PresignPutObject(ctx, &s3.PutObjectInput{
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(key),
 	}, s3.WithPresignExpires(ttl))

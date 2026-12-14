@@ -9,13 +9,15 @@ import (
 )
 
 type StorageConfig struct {
-	Provider     string
-	Endpoint     string
-	Region       string
-	AccessKey    string
-	SecretKey    string
-	UsePathStyle bool
-	Bucket       string
+	Provider string
+	Endpoint string
+	// PublicEndpoint is the address clients use for presigned URLs; empty means Endpoint.
+	PublicEndpoint string
+	Region         string
+	AccessKey      string
+	SecretKey      string
+	UsePathStyle   bool
+	Bucket         string
 }
 
 // NewObjectStore builds the concrete adapter for the configured provider.
@@ -28,5 +30,14 @@ func NewObjectStore(ctx context.Context, cfg StorageConfig) (app.ObjectStore, er
 	}
 
 	// All current providers are S3-compatible; the endpoint is the differentiator.
-	return NewS3Storage(ctx, cfg.Endpoint, cfg.Region, cfg.AccessKey, cfg.SecretKey, cfg.Bucket, cfg.UsePathStyle)
+	store, err := NewS3Storage(ctx, cfg.Endpoint, cfg.Region, cfg.AccessKey, cfg.SecretKey, cfg.Bucket, cfg.UsePathStyle)
+	if err != nil || cfg.PublicEndpoint == "" {
+		return store, err
+	}
+	public, err := NewS3Storage(ctx, cfg.PublicEndpoint, cfg.Region, cfg.AccessKey, cfg.SecretKey, cfg.Bucket, cfg.UsePathStyle)
+	if err != nil {
+		return nil, err
+	}
+	store.presigner = public.presigner
+	return store, nil
 }

@@ -22,7 +22,7 @@ El número entre corchetes es el hallazgo de la auditoría del 2026-12-13.
   *Hecho cuando:* un test de integración con un video lavfi de 5 s genera
   `master.m3u8` y segmentos para ambas variantes, con y sin audio.
 
-- [ ] **1.2 Dirección pública para enlaces firmados** [8]
+- [x] **1.2 Dirección pública para enlaces firmados** [8]
   Añadir `STORAGE_PUBLIC_ENDPOINT` a content y worker; firmar los PUT/GET con
   un cliente S3 que use esa dirección.
   *Hecho cuando:* desde el host, un `curl -T` al `uploadUrl` devuelto por
