@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"mnglib/content/internal/app"
 	"mnglib/content/internal/domain"
 )
 
@@ -101,4 +102,35 @@ func TestReviewDecidesWhatViewersSee(t *testing.T) {
 		}
 	}
 	t.Fatal("taken down source missing from the queue")
+}
+
+// A second processing run must not leave pages of the previous one behind.
+func TestInsertPagesReplacesTheChapter(t *testing.T) {
+	url := os.Getenv("TEST_DATABASE_URL")
+	if url == "" {
+		t.Skip("TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	db, sqlDB, err := Open(ctx, url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sqlDB.Close()
+	sources := NewSourceRepo(db)
+	source := &domain.Source{ProviderID: "mnglib", EntryID: time.Now().UnixNano() % 1_000_000_000, Kind: domain.KindChapter, Number: 1, Language: "es", Format: domain.FormatImages, Status: domain.StatusProcessing}
+	if err := sources.Insert(ctx, source); err != nil {
+		t.Fatal(err)
+	}
+	for _, pages := range [][]app.PageInfo{
+		{{PageNumber: 1, ImageKey: "a"}, {PageNumber: 2, ImageKey: "b"}},
+		{{PageNumber: 1, ImageKey: "c"}},
+	} {
+		if err := sources.InsertPages(ctx, source.ID, pages); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := sources.ListReadyPages(ctx, source.ID)
+	if err != nil || len(got) != 1 || got[0].ImageKey != "c" {
+		t.Fatalf("pages = %+v, %v", got, err)
+	}
 }

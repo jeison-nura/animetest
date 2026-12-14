@@ -77,6 +77,33 @@ func (s *Service) GetPlaylist(ctx context.Context, userID string, sourceID int64
 	return []byte(strings.Join(lines, "\n")), nil
 }
 
+// GetSignedPages returns a chapter's pages in order, each with a short-lived URL.
+func (s *Service) GetSignedPages(ctx context.Context, userID string, sourceID int64) ([]SignedPage, error) {
+	source, err := s.playable(ctx, userID, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	if source.Format != domain.FormatImages {
+		return nil, domain.ErrNotFound
+	}
+	pages, err := s.sources.ListReadyPages(ctx, sourceID)
+	if err != nil {
+		return nil, err
+	}
+	if len(pages) == 0 {
+		return nil, domain.ErrNotFound
+	}
+	signed := make([]SignedPage, 0, len(pages))
+	for _, page := range pages {
+		url, err := s.storage.PresignGet(ctx, page.ImageKey, s.cfg.PresignTTL)
+		if err != nil {
+			return nil, fmt.Errorf("sign page %d: %w", page.PageNumber, err)
+		}
+		signed = append(signed, SignedPage{Number: page.PageNumber, URL: url, Width: page.Width, Height: page.Height})
+	}
+	return signed, nil
+}
+
 // playable returns the source if this user may watch it: anyone when it is
 // visible, and admins also while they review it. Checked on every request, so
 // a takedown applies to the next playlist.

@@ -2,6 +2,8 @@ package app
 
 import (
 	"fmt"
+	"path"
+	"strings"
 	"time"
 
 	"mnglib/content/internal/domain"
@@ -50,6 +52,21 @@ type UploadHandle struct {
 	UploadURL string    `json:"uploadUrl"`
 	Key       string    `json:"-"`
 	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// IsChapterArchive reports whether an upload holds chapter pages.
+func IsChapterArchive(name string) bool {
+	extension := strings.ToLower(path.Ext(name))
+	return extension == ".zip" || extension == ".cbz"
+}
+
+// acceptsUpload keeps files and formats matched: the worker picks its pipeline
+// from the file name.
+func acceptsUpload(format domain.SourceFormat, filename string) bool {
+	if format == domain.FormatLink {
+		return false
+	}
+	return IsChapterArchive(filename) == (format == domain.FormatImages)
 }
 
 func uploadKeyFor(sourceID int64, filename string) string {

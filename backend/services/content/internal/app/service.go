@@ -76,11 +76,6 @@ func (s *Service) ListSourcesByEntry(ctx context.Context, entryID int64, kind do
 	return visible, nil
 }
 
-// shortcut: no grants until chapters have processed pages (task 4.3).
-func (s *Service) GetSignedPages(ctx context.Context, userID string, sourceID int64) ([]SignedPage, error) {
-	return nil, domain.ErrNotFound
-}
-
 // Ownership protects publisher writes, not viewer grants.
 func (s *Service) isSourceOwner(ctx context.Context, source *domain.Source, userID string) bool {
 	if userID == "" {
@@ -146,6 +141,10 @@ func (s *Service) StartUpload(ctx context.Context, userID string, req StartUploa
 	}
 	if source.Status != domain.StatusProcessing {
 		return nil, domain.ErrInvalidTransition
+	}
+
+	if !acceptsUpload(source.Format, req.Filename) {
+		return nil, fmt.Errorf("%w: chapters take a .zip or .cbz, videos a video file", domain.ErrInvalidUpload)
 	}
 
 	key := uploadKeyFor(source.ID, req.Filename)
@@ -306,6 +305,24 @@ func (s *Service) jobForEvent(ctx context.Context, jobID string, sourceID int64)
 		return nil, domain.ErrJobNotFound
 	}
 	return job, nil
+}
+
+// HandleChapterProcessed stores the pages and marks the chapter ready (worker → content).
+func (s *Service) HandleChapterProcessed(ctx context.Context, jobID string, sourceID int64, pages []PageInfo) error {
+	job, err := s.jobForEvent(ctx, jobID, sourceID)
+	if err != nil {
+		return err
+	}
+	if err := s.sources.InsertPages(ctx, sourceID, pages); err != nil {
+		return err
+	}
+	if err := s.sources.SetStatus(ctx, sourceID, domain.StatusReady); err != nil {
+		return err
+	}
+	if err := s.jobs.SetState(ctx, job.ID, "completed", 100, ""); err != nil {
+		return err
+	}
+	return s.events.PublishSourceReady(ctx, sourceID)
 }
 
 // CreateProvider da de alta un proveedor (publisher onboarding).

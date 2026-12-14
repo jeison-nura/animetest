@@ -232,6 +232,9 @@ func (r *SourceRepo) ListReadyPages(ctx context.Context, sourceID int64) ([]app.
 
 func (r *SourceRepo) InsertPages(ctx context.Context, sourceID int64, pages []app.PageInfo) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("DELETE FROM chapter_pages WHERE source_id = ?", sourceID).Error; err != nil {
+			return fmt.Errorf("clear pages of source %d: %w", sourceID, err)
+		}
 		for _, page := range pages {
 			record := chapterPageRecord{
 				SourceID: sourceID, PageNumber: page.PageNumber,

@@ -186,6 +186,9 @@ func TestInsertPagesUpsertsAllPagesInOneTransaction(t *testing.T) {
 
 	query := `INSERT INTO "chapter_pages" ("source_id","page_number","image_key","width","height") VALUES ($1,$2,$3,$4,$5) ON CONFLICT ("source_id","page_number") DO UPDATE SET "image_key"="excluded"."image_key","width"="excluded"."width","height"="excluded"."height"`
 	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM chapter_pages WHERE source_id = $1`)).
+		WithArgs(int64(9)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta(query)).
 		WithArgs(int64(9), 1, "chapter/1.webp", 800, 1200).
 		WillReturnResult(sqlmock.NewResult(0, 1))
@@ -212,6 +215,9 @@ func TestInsertPagesRollsBackWhenPageWriteFails(t *testing.T) {
 
 	query := `INSERT INTO "chapter_pages" ("source_id","page_number","image_key","width","height") VALUES ($1,$2,$3,$4,$5) ON CONFLICT ("source_id","page_number") DO UPDATE SET "image_key"="excluded"."image_key","width"="excluded"."width","height"="excluded"."height"`
 	mock.ExpectBegin()
+	mock.ExpectExec(regexp.QuoteMeta(`DELETE FROM chapter_pages WHERE source_id = $1`)).
+		WithArgs(int64(9)).
+		WillReturnResult(sqlmock.NewResult(0, 0))
 	mock.ExpectExec(regexp.QuoteMeta(query)).
 		WithArgs(int64(9), 1, "chapter/1.webp", 800, 1200).
 		WillReturnResult(sqlmock.NewResult(0, 1))

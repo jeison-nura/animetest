@@ -20,6 +20,7 @@ type mockSourceRepo struct {
 	lastInserted   *domain.Source
 	reviews        []domain.ReviewStatus
 	reviewErr      error
+	pages          []PageInfo
 }
 
 func (m *mockSourceRepo) ListForReview(context.Context, domain.ReviewStatus, int) ([]ReviewItem, error) {
@@ -53,9 +54,10 @@ func (m *mockSourceRepo) SetReadyWithPlaylist(ctx context.Context, id int64, key
 	return nil
 }
 func (m *mockSourceRepo) ListReadyPages(ctx context.Context, id int64) ([]PageInfo, error) {
-	return nil, nil
+	return m.pages, nil
 }
 func (m *mockSourceRepo) InsertPages(ctx context.Context, id int64, pages []PageInfo) error {
+	m.pages = pages
 	return nil
 }
 

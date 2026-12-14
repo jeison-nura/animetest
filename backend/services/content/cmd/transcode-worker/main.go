@@ -265,7 +265,7 @@ func (r *transcodeRunner) process(ctx context.Context, msg delivery, data []byte
 
 	r.logger.Info("transcode job received", "jobId", req.JobID, "sourceId", req.SourceID)
 	stopHeartbeat := r.keepAlive(msg)
-	err := r.run(ctx, req)
+	pages, err := r.run(ctx, req)
 	stopHeartbeat()
 	if err != nil {
 		// A shutdown is not the file's fault: give the job back to the queue.
@@ -287,7 +287,13 @@ func (r *transcodeRunner) process(ctx context.Context, msg delivery, data []byte
 		return
 	}
 
-	if err := r.service.HandleTranscodeCompleted(context.WithoutCancel(ctx), req.JobID, req.SourceID); err != nil {
+	complete := r.service.HandleTranscodeCompleted
+	if pages != nil {
+		complete = func(ctx context.Context, jobID string, sourceID int64) error {
+			return r.service.HandleChapterProcessed(ctx, jobID, sourceID, pages)
+		}
+	}
+	if err := complete(context.WithoutCancel(ctx), req.JobID, req.SourceID); err != nil {
 		r.logger.Error("transcode completion failed", "jobId", req.JobID, "error", err)
 		if nakErr := msg.Nak(); nakErr != nil {
 			r.logger.Error("message nak failed", "error", nakErr)
@@ -300,12 +306,13 @@ func (r *transcodeRunner) process(ctx context.Context, msg delivery, data []byte
 	}
 }
 
-func (r *transcodeRunner) run(ctx context.Context, req TranscodeRequest) error {
+// run processes one upload; chapters return their pages, videos return none.
+func (r *transcodeRunner) run(ctx context.Context, req TranscodeRequest) ([]app.PageInfo, error) {
 	localInput := filepath.Join(r.workDir, fmt.Sprintf("job-%s-input.mp4", req.JobID))
 	outputDir := filepath.Join(r.workDir, fmt.Sprintf("job-%s-out", req.JobID))
 
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
-		return err
+		return nil, err
 	}
 	defer os.RemoveAll(outputDir)
 	defer os.Remove(localInput)
@@ -313,23 +320,27 @@ func (r *transcodeRunner) run(ctx context.Context, req TranscodeRequest) error {
 	// Check before downloading so a large object never reaches the disk.
 	size, err := r.storage.Size(ctx, req.Key)
 	if err != nil {
-		return fmt.Errorf("stat input: %w", err)
+		return nil, fmt.Errorf("stat input: %w", err)
 	}
 	if size > r.maxUploadBytes {
-		return fmt.Errorf("file size %d exceeds maximum upload size %d bytes", size, r.maxUploadBytes)
+		return nil, fmt.Errorf("file size %d exceeds maximum upload size %d bytes", size, r.maxUploadBytes)
 	}
 
 	if err := r.download(ctx, req.Key, localInput); err != nil {
-		return fmt.Errorf("download input: %w", err)
+		return nil, fmt.Errorf("download input: %w", err)
 	}
 
+	// The API only lets chapter sources upload archives.
+	if app.IsChapterArchive(req.Key) {
+		return r.processChapter(ctx, localInput, outputDir, req)
+	}
 	if err := r.transcode(ctx, localInput, outputDir, req); err != nil {
-		return err
+		return nil, err
 	}
 	if err := r.upload(ctx, req.SourceID, outputDir); err != nil {
-		return fmt.Errorf("upload hls: %w", err)
+		return nil, fmt.Errorf("upload hls: %w", err)
 	}
-	return nil
+	return nil, nil
 }
 
 func (r *transcodeRunner) download(ctx context.Context, key, destination string) error {

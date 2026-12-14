@@ -141,6 +141,8 @@ más `episodes` (anime) o `chapters` (manga); `rating` es numérico.
 | POST | `/uploads` | iniciar upload |
 | POST | `/uploads/{jobId}/complete` | completar upload |
 | GET | `/uploads/{jobId}` | estado del upload |
+
+Un capítulo se sube como `.zip` o `.cbz` con imágenes JPEG, PNG o WebP (máx. 500 páginas, 20 MB y 40 megapíxeles cada una). Las páginas se ordenan por nombre (`2` antes que `10`) y se convierten a WebP de hasta 1600 px de ancho.
 | GET | `/admin/sources?review=pending_review` | cola de moderación (admin) |
 | POST | `/admin/sources/{id}/approve` | aprobar (solo media terminada; nunca la propia) |
 | POST | `/admin/sources/{id}/reject` | rechazar, con `reason` |
