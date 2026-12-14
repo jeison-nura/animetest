@@ -57,7 +57,7 @@ Los 401 al recargar son esperados (el token solo vive en memoria y se renueva).
 
 ## Fase 2 — Seguridad
 
-- [ ] **2.1 Cerrar la infraestructura** [7]
+- [x] **2.1 Cerrar la infraestructura** [7]
   `docker-compose.yml`: quitar `ports:` de Postgres, NATS y MinIO (o atarlos a
   `127.0.0.1`); claves por variable obligatoria (`${VAR:?}`); NATS con
   usuario/clave; quitar los valores por defecto con credenciales de

@@ -42,7 +42,7 @@ type workerConfig struct {
 func loadConfig() workerConfig {
 	return workerConfig{
 		natsURL:     envOr("NATS_URL", "nats://localhost:4222"),
-		databaseURL: envOr("DATABASE_URL", "postgres://mnglib:mnglib_dev@localhost:5432/content?sslmode=disable"),
+		databaseURL: os.Getenv("DATABASE_URL"),
 		workDir:     envOr("WORK_DIR", "/tmp/transcode"),
 		ffmpegBin:   envOr("FFMPEG_BIN", "ffmpeg"),
 		maxUploadMB: envInt("MAX_UPLOAD_MB", 1024),
@@ -71,6 +71,13 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+
+	for _, key := range []string{"DATABASE_URL", "STORAGE_ACCESS_KEY", "STORAGE_SECRET_KEY"} {
+		if os.Getenv(key) == "" {
+			logger.Error("missing required setting", "name", key)
+			os.Exit(1)
+		}
+	}
 
 	if err := os.MkdirAll(cfg.workDir, 0o755); err != nil {
 		logger.Error("work dir setup failed", "error", err)
@@ -133,8 +140,8 @@ func main() {
 		Provider:     envOr("STORAGE_PROVIDER", "s3"),
 		Endpoint:     envOr("STORAGE_ENDPOINT", "http://localhost:9000"),
 		Region:       envOr("STORAGE_REGION", "us-east-1"),
-		AccessKey:    envOr("STORAGE_ACCESS_KEY", "mnglib"),
-		SecretKey:    envOr("STORAGE_SECRET_KEY", "mnglib_dev"),
+		AccessKey:    os.Getenv("STORAGE_ACCESS_KEY"),
+		SecretKey:    os.Getenv("STORAGE_SECRET_KEY"),
 		UsePathStyle: envOr("STORAGE_PATH_STYLE", "true") == "true",
 		Bucket:       envOr("MEDIA_BUCKET", "media"),
 	})

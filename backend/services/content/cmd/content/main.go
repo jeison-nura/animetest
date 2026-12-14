@@ -63,7 +63,7 @@ func main() {
 		logger.Error("nats stream setup failed", "error", err)
 		os.Exit(1)
 	}
-	logger.Info("nats connected", "url", cfg.NatsURL)
+	logger.Info("nats connected")
 
 	objectStore, err := storage.NewObjectStore(ctx, storage.StorageConfig{
 		Provider:       cfg.StorageProvider,

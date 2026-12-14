@@ -3,10 +3,10 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: mnglib
-      POSTGRES_PASSWORD: mnglib_dev
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD (see deploy/.env.example)}
       POSTGRES_DB: mnglib
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./postgres-init:/docker-entrypoint-initdb.d:ro
@@ -18,10 +18,8 @@ services:
 
   nats:
     image: nats:2.11-alpine
-    command: ["-js", "-m", "8222"]
-    ports:
-      - "4222:4222"
-      - "8222:8222"
+    # Not published: only the content services talk to NATS.
+    command: ["-js", "-m", "8222", "--user", "mnglib", "--pass", "${NATS_PASSWORD:?Set NATS_PASSWORD (see deploy/.env.example)}"]
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8222/healthz || exit 1"]
       interval: 5s
@@ -35,10 +33,11 @@ services:
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: mnglib
-      MINIO_ROOT_PASSWORD: mnglib_dev
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD (see deploy/.env.example)}
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      # Uploads go straight to MinIO, so 9000 must be reachable from the browser.
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
     volumes:
       - miniodata:/data
     healthcheck:
@@ -48,13 +47,15 @@ services:
       retries: 10
 
   minio-init:
+    environment:
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?Set MINIO_ROOT_PASSWORD (see deploy/.env.example)}
     image: cgr.dev/chainguard/minio@sha256:9e0fad30710a7b9d362aeb2f730cf6b431906dd1a67ed8f21b092af81f3f1513
     depends_on:
       minio:
         condition: service_healthy
     entrypoint: >
       /bin/sh -c "
-      mc alias set local http://minio:9000 mnglib mnglib_dev &&
+      mc alias set local http://minio:9000 mnglib \"$$MINIO_ROOT_PASSWORD\" &&
       mc mb --ignore-existing local/media &&
       exit 0"
 
@@ -63,7 +64,7 @@ services:
       context: ../services/auth
     environment:
       PORT: "8081"
-      DATABASE_URL: postgres://mnglib:mnglib_dev@postgres:5432/auth?sslmode=disable
+      DATABASE_URL: postgres://mnglib:${POSTGRES_PASSWORD}@postgres:5432/auth?sslmode=disable
       ACCESS_TOKEN_TTL: 15m
       REFRESH_TOKEN_TTL: 720h
       SERVICE_ROLE_TOKEN: ${SERVICE_ROLE_TOKEN:?Set a private internal service credential}
@@ -87,7 +88,7 @@ services:
     environment:
       PORT: "8082"
       HEALTHCHECK_PORT: "8082"
-      DATABASE_URL: postgres://mnglib:mnglib_dev@postgres:5432/catalog?sslmode=disable
+      DATABASE_URL: postgres://mnglib:${POSTGRES_PASSWORD}@postgres:5432/catalog?sslmode=disable
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,7 +104,7 @@ services:
     environment:
       PORT: "8083"
       HEALTHCHECK_PORT: "8083"
-      DATABASE_URL: postgres://mnglib:mnglib_dev@postgres:5432/activity?sslmode=disable
+      DATABASE_URL: postgres://mnglib:${POSTGRES_PASSWORD}@postgres:5432/activity?sslmode=disable
     depends_on:
       postgres:
         condition: service_healthy
@@ -121,12 +122,12 @@ services:
       PORT: "8084"
       HEALTHCHECK_PORT: "8084"
       STORAGE_PROVIDER: minio
-      DATABASE_URL: postgres://mnglib:mnglib_dev@postgres:5432/content?sslmode=disable
-      NATS_URL: nats://nats:4222
+      DATABASE_URL: postgres://mnglib:${POSTGRES_PASSWORD}@postgres:5432/content?sslmode=disable
+      NATS_URL: nats://mnglib:${NATS_PASSWORD}@nats:4222
       STORAGE_ENDPOINT: http://minio:9000
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-http://localhost:9000}
       STORAGE_ACCESS_KEY: mnglib
-      STORAGE_SECRET_KEY: mnglib_dev
+      STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       MEDIA_BUCKET: media
       AUTH_SERVICE_URL: http://auth:8081
       SERVICE_ROLE_TOKEN: ${SERVICE_ROLE_TOKEN:?Set a private internal service credential}
@@ -155,12 +156,12 @@ services:
       minio:
         condition: service_healthy
     environment:
-      NATS_URL: nats://nats:4222
-      DATABASE_URL: postgres://mnglib:mnglib_dev@postgres:5432/content?sslmode=disable
+      NATS_URL: nats://mnglib:${NATS_PASSWORD}@nats:4222
+      DATABASE_URL: postgres://mnglib:${POSTGRES_PASSWORD}@postgres:5432/content?sslmode=disable
       STORAGE_PROVIDER: minio
       STORAGE_ENDPOINT: http://minio:9000
       STORAGE_ACCESS_KEY: mnglib
-      STORAGE_SECRET_KEY: mnglib_dev
+      STORAGE_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
       MEDIA_BUCKET: media
       WORK_DIR: /tmp/transcode
 

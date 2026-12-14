@@ -24,6 +24,8 @@ Infraestructura: PostgreSQL 17, NATS 2.11 y MinIO (S3-compatible) vía Docker Co
 
 ## Correr todo
 
+Antes de la primera vez: copiar `deploy/.env.example` a `deploy/.env` y rellenar las claves y la clave RSA (instrucciones dentro del archivo). Sin ellas compose no arranca. Si ya tenías el volumen `pgdata` con la clave anterior, bórralo o cambia la clave en Postgres.
+
 ```bash
 cd backend
 make up          # postgres + nats + minio + auth + catalog + activity + content + worker + gateway
@@ -34,7 +36,7 @@ make down        # detener todo
 
 Primera vez: los Dockerfiles ejecutan `go mod tidy` / cargo build dentro del build (necesita red una única vez).
 
-Puertos: gateway `:8080`, auth `:8081`, catalog `:8082`, activity `:8083`, content `:8084`, postgres `:5432`, nats `:4222` (monitor `:8222`), minio `:9000` (consola `:9001`, credenciales `mnglib/mnglib_dev`).
+Solo el gateway (`:8080`) escucha en la red. Postgres `:5432` y MinIO `:9000` (consola `:9001`, usuario `mnglib`) quedan en `127.0.0.1`; NATS no se publica.
 
 ## Compilar en local (sin Docker)
 

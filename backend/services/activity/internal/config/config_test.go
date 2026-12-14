@@ -22,3 +22,10 @@ func TestValidate_Success(t *testing.T) {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
+
+func TestLoadHasNoDefaultCredentials(t *testing.T) {
+	t.Setenv("DATABASE_URL", "")
+	if err := Load().Validate(); err == nil {
+		t.Error("expected startup to fail without DATABASE_URL")
+	}
+}

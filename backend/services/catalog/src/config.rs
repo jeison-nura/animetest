@@ -17,7 +17,7 @@ impl Config {
                 .and_then(|port| port.parse().ok())
                 .unwrap_or(8082),
             database_url: env::var("DATABASE_URL")
-                .unwrap_or_else(|_| "postgres://mnglib:mnglib_dev@localhost:5432/catalog".into()),
+                .unwrap_or_default(),
         }
     }
 

@@ -13,7 +13,7 @@ type Config struct {
 func Load() Config {
 	return Config{
 		Port:        envOr("PORT", "8083"),
-		DatabaseURL: envOr("DATABASE_URL", "postgres://mnglib:mnglib_dev@localhost:5432/activity?sslmode=disable"),
+		DatabaseURL: os.Getenv("DATABASE_URL"),
 	}
 }
 

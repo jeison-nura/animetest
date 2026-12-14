@@ -37,3 +37,17 @@ func TestValidate_Success(t *testing.T) {
 		t.Errorf("unexpected error: %v", err)
 	}
 }
+
+func TestLoadHasNoDefaultCredentials(t *testing.T) {
+	for _, missing := range []string{"DATABASE_URL", "STORAGE_ACCESS_KEY", "STORAGE_SECRET_KEY"} {
+		t.Run(missing, func(t *testing.T) {
+			t.Setenv("DATABASE_URL", "postgres://db/content")
+			t.Setenv("STORAGE_ACCESS_KEY", "k")
+			t.Setenv("STORAGE_SECRET_KEY", "s")
+			t.Setenv(missing, "")
+			if err := Load().Validate(); err == nil {
+				t.Errorf("expected startup to fail without %s", missing)
+			}
+		})
+	}
+}
