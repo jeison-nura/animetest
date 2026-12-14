@@ -21,18 +21,29 @@ import (
 )
 
 // Argon2Hasher runs at most maxConcurrentHashes at once; each uses argonMemory.
-type Argon2Hasher struct{ slots chan struct{} }
+type Argon2Hasher struct {
+	slots chan struct{}
+	wait  time.Duration // longest a request queues for a slot
+}
 
 const maxConcurrentHashes = 4
 
 func NewArgon2Hasher() *Argon2Hasher {
-	return &Argon2Hasher{slots: make(chan struct{}, maxConcurrentHashes)}
+	return &Argon2Hasher{slots: make(chan struct{}, maxConcurrentHashes), wait: 5 * time.Second}
 }
 
-func (h *Argon2Hasher) derive(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) []byte {
-	h.slots <- struct{}{}
+func (h *Argon2Hasher) derive(ctx context.Context, password, salt []byte, passes, memory uint32, threads uint8, keyLen uint32) ([]byte, error) {
+	timer := time.NewTimer(h.wait)
+	defer timer.Stop()
+	select {
+	case h.slots <- struct{}{}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-timer.C:
+		return nil, domain.ErrBusy
+	}
 	defer func() { <-h.slots }()
-	return argon2.IDKey(password, salt, time, memory, threads, keyLen)
+	return argon2.IDKey(password, salt, passes, memory, threads, keyLen), nil
 }
 
 const (
@@ -43,13 +54,16 @@ const (
 	argonSaltLen = 16
 )
 
-func (h *Argon2Hasher) Hash(password string) (string, error) {
+func (h *Argon2Hasher) Hash(ctx context.Context, password string) (string, error) {
 	salt := make([]byte, argonSaltLen)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
 
-	key := h.derive([]byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	key, err := h.derive(ctx, []byte(password), salt, argonTime, argonMemory, argonThreads, argonKeyLen)
+	if err != nil {
+		return "", err
+	}
 
 	return fmt.Sprintf(
 		"argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
@@ -59,7 +73,8 @@ func (h *Argon2Hasher) Hash(password string) (string, error) {
 	), nil
 }
 
-func (h *Argon2Hasher) Verify(password, encoded string) bool {
+// Verify returns an error only when the password could not be checked.
+func (h *Argon2Hasher) Verify(ctx context.Context, password, encoded string) (bool, error) {
 	var version int
 	var memory, time uint32
 	var threads uint8
@@ -71,31 +86,34 @@ func (h *Argon2Hasher) Verify(password, encoded string) bool {
 		&version, &memory, &time, &threads, &rest,
 	)
 	if err != nil {
-		return false
+		return false, nil
 	}
 
 	if version != argon2.Version {
-		return false
+		return false, nil
 	}
 
 	parts := strings.SplitN(rest, "$", 2)
 	if len(parts) != 2 {
-		return false
+		return false, nil
 	}
 
 	salt, err := base64.RawStdEncoding.DecodeString(parts[0])
 	if err != nil {
-		return false
+		return false, nil
 	}
 
 	expected, err := base64.RawStdEncoding.DecodeString(parts[1])
 	if err != nil {
-		return false
+		return false, nil
 	}
 
-	actual := h.derive([]byte(password), salt, time, memory, threads, uint32(len(expected)))
+	actual, err := h.derive(ctx, []byte(password), salt, time, memory, threads, uint32(len(expected)))
+	if err != nil {
+		return false, err
+	}
 
-	return subtle.ConstantTimeCompare(actual, expected) == 1
+	return subtle.ConstantTimeCompare(actual, expected) == 1, nil
 }
 
 type RSAIssuer struct {

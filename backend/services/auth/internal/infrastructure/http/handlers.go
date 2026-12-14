@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -77,7 +78,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(err, domain.ErrUsernameTaken):
 			writeError(w, http.StatusConflict, "username_taken", "username already taken")
 		default:
-			writeError(w, http.StatusInternalServerError, "internal", "unexpected error")
+			writeUnavailable(w, err)
 		}
 		return
 	}
@@ -102,8 +103,12 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusTooManyRequests, "too_many_attempts", "too many attempts, try again later")
 		return
 	}
-	if err != nil {
+	if errors.Is(err, domain.ErrInvalidCredentials) {
 		writeError(w, http.StatusUnauthorized, "invalid_credentials", "invalid email or password")
+		return
+	}
+	if err != nil {
+		writeUnavailable(w, err)
 		return
 	}
 
@@ -134,7 +139,11 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 				"token reuse detected, all sessions revoked")
 			return
 		}
-		writeError(w, http.StatusUnauthorized, "invalid_refresh", "invalid refresh token")
+		if errors.Is(err, domain.ErrInvalidRefresh) {
+			writeError(w, http.StatusUnauthorized, "invalid_refresh", "invalid refresh token")
+			return
+		}
+		writeUnavailable(w, err)
 		return
 	}
 
@@ -155,7 +164,7 @@ func (h *Handler) Logout(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.Logout(r.Context(), req.RefreshToken); err != nil {
-		writeError(w, http.StatusInternalServerError, "internal", "unexpected error")
+		writeUnavailable(w, err)
 		return
 	}
 
@@ -166,4 +175,10 @@ func (h *Handler) JWKS(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "public, max-age=600")
 	w.Write(h.service.JWKS())
+}
+
+// writeUnavailable logs the cause and asks the client to retry; the session is kept.
+func writeUnavailable(w http.ResponseWriter, err error) {
+	slog.Error("auth request failed", "error", err)
+	writeError(w, http.StatusServiceUnavailable, "unavailable", "temporarily unavailable, try again")
 }

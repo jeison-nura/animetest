@@ -38,8 +38,8 @@ type RefreshToken struct {
 }
 
 type Hasher interface {
-	Hash(password string) (string, error)
-	Verify(password, hash string) bool
+	Hash(ctx context.Context, password string) (string, error)
+	Verify(ctx context.Context, password, hash string) (bool, error)
 }
 
 type TokenIssuer interface {
@@ -79,7 +79,7 @@ func NewService(
 }
 
 func (s *Service) Register(ctx context.Context, email, username, password string) (domain.PublicUser, error) {
-	hash, err := s.hasher.Hash(password)
+	hash, err := s.hasher.Hash(ctx, password)
 	if err != nil {
 		return domain.PublicUser{}, err
 	}
@@ -100,19 +100,32 @@ func (s *Service) Register(ctx context.Context, email, username, password string
 
 func (s *Service) Login(ctx context.Context, email, password string) (domain.TokenPair, error) {
 	email = normalizeEmail(email)
-	if !s.logins.reserve(email, s.now()) {
+	if len(email) > 254 {
+		return domain.TokenPair{}, domain.ErrInvalidCredentials
+	}
+	ip := ClientIP(ctx)
+	if !s.logins.reserve(email, ip, s.now()) {
 		return domain.TokenPair{}, domain.ErrTooManyAttempts
 	}
 
 	user, err := s.users.GetByEmail(ctx, email)
-	if err != nil || user == nil {
+	if errors.Is(err, domain.ErrInvalidCredentials) || (err == nil && user == nil) {
 		return domain.TokenPair{}, domain.ErrInvalidCredentials
+	}
+	if err != nil {
+		s.logins.release(email, ip)
+		return domain.TokenPair{}, err
 	}
 
-	if !s.hasher.Verify(password, user.PasswordHash) {
+	ok, err := s.hasher.Verify(ctx, password, user.PasswordHash)
+	if err != nil {
+		s.logins.release(email, ip)
+		return domain.TokenPair{}, err
+	}
+	if !ok {
 		return domain.TokenPair{}, domain.ErrInvalidCredentials
 	}
-	s.logins.reset(email)
+	s.logins.reset(email, ip)
 
 	return s.issuePair(ctx, s.refresh, user)
 }
@@ -140,7 +153,7 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (domain.Toke
 			}
 			return domain.TokenPair{}, domain.ErrRefreshReuse
 		}
-		return domain.TokenPair{}, domain.ErrInvalidRefresh
+		return domain.TokenPair{}, err
 	}
 
 	if err := refreshRepo.Revoke(ctx, current.ID); err != nil {
@@ -148,8 +161,11 @@ func (s *Service) Refresh(ctx context.Context, refreshToken string) (domain.Toke
 	}
 
 	user, err := userRepo.GetByID(ctx, current.UserID)
-	if err != nil {
+	if errors.Is(err, domain.ErrInvalidCredentials) {
 		return domain.TokenPair{}, domain.ErrInvalidRefresh
+	}
+	if err != nil {
+		return domain.TokenPair{}, err
 	}
 
 	pair, err := s.issuePair(ctx, refreshRepo, user)
@@ -168,8 +184,12 @@ func (s *Service) Logout(ctx context.Context, refreshToken string) error {
 	tokenHash := hashRefreshToken(refreshToken)
 
 	current, err := s.refresh.FindActive(ctx, tokenHash)
-	if err != nil {
+	// An unknown or already revoked token means there is no session to end.
+	if errors.Is(err, domain.ErrInvalidRefresh) || errors.Is(err, domain.ErrRefreshReuse) {
 		return nil
+	}
+	if err != nil {
+		return err
 	}
 
 	return s.refresh.Revoke(ctx, current.ID)

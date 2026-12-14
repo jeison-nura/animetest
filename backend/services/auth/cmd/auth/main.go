@@ -83,7 +83,7 @@ func main() {
 	router.HandleFunc("POST /auth/browser/refresh", browser.Refresh)
 	router.HandleFunc("POST /auth/browser/logout", browser.Logout)
 	router.Handle("/", authhttp.NewRouter(authhttp.NewHandler(service)))
-	handler := authhttp.LoggingMiddleware(logger, authhttp.RecoverMiddleware(logger, router))
+	handler := authhttp.LoggingMiddleware(logger, authhttp.RecoverMiddleware(logger, internalhttp.ClientIPMiddleware(router)))
 
 	server := &http.Server{
 		Addr:         ":" + cfg.Port,

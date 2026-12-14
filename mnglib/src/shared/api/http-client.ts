@@ -10,6 +10,8 @@ function refreshAccessToken(): Promise<string | null> {
         method: "POST",
         credentials: "include",
       });
+      // An outage says nothing about the session: keep it and report the failure.
+      if (response.status >= 500) throw new ApiError(response.status, "Session refresh unavailable");
       if (!response.ok) return null;
       const data: unknown = await response.json();
       if (
@@ -110,8 +112,9 @@ async function request<TResponse>(
           } else if (await refreshAccessToken()) {
             return request<TResponse>(method, path, options, true);
           }
-        } catch {
-          // A failed refresh leaves the original 401 as the visible request error.
+        } catch (error) {
+          if (error instanceof ApiError) throw error;
+          // Any other failed refresh leaves the original 401 as the visible request error.
         }
       }
 

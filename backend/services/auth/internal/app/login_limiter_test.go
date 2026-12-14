@@ -54,12 +54,41 @@ func TestLoginSuccessClearsTheFailures(t *testing.T) {
 func TestLoginLimiterForgetsExpiredEmails(t *testing.T) {
 	limiter := newLoginLimiter()
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for i := 0; i < sweepAbove+1; i++ {
-		limiter.reserve(fmt.Sprintf("%d@b.io", i), start)
+	for i := 0; i < 1000; i++ {
+		limiter.reserve(fmt.Sprintf("%d@b.io", i), "", start)
 	}
-	limiter.reserve("late@b.io", start.Add(loginWindow+time.Second))
+	limiter.reserve("late@b.io", "", start.Add(loginWindow+time.Second))
 
-	if len(limiter.attempts) != 1 {
+	if len(limiter.attempts) != 2 { // one per account and one per account+address
 		t.Fatalf("kept %d emails", len(limiter.attempts))
+	}
+}
+
+func TestOneAddressCannotLockTheOwnerOut(t *testing.T) {
+	hasher := &mockHasher{}
+	svc := newTestService(&mockUserRepo{getByEmailResult: readyUser("u")}, &mockRefreshRepo{}, hasher, &mockIssuer{})
+	attacker := WithClientIP(t.Context(), "10.0.0.1")
+	for i := 0; i < maxLoginFailures*3; i++ {
+		svc.Login(attacker, "a@b.io", "wrong")
+	}
+	hasher.verify = true
+
+	if _, err := svc.Login(WithClientIP(t.Context(), "10.0.0.2"), "a@b.io", "right"); err != nil {
+		t.Fatalf("owner from another address: %v", err)
+	}
+	if _, err := svc.Login(attacker, "a@b.io", "right"); !errors.Is(err, domain.ErrTooManyAttempts) {
+		t.Fatalf("attacker: %v", err)
+	}
+}
+
+func TestManyAddressesStillHitTheAccountCeiling(t *testing.T) {
+	svc := newTestService(&mockUserRepo{getByEmailResult: readyUser("u")}, &mockRefreshRepo{}, &mockHasher{}, &mockIssuer{})
+	for i := 0; i < maxAccountFailures; i++ {
+		svc.Login(WithClientIP(t.Context(), fmt.Sprint(i)), "a@b.io", "wrong")
+	}
+
+	_, err := svc.Login(WithClientIP(t.Context(), "fresh"), "a@b.io", "wrong")
+	if !errors.Is(err, domain.ErrTooManyAttempts) {
+		t.Fatalf("error = %v", err)
 	}
 }

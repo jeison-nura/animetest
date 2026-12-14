@@ -110,3 +110,20 @@ describe("browser refresh", () => {
     expect(tokenStorage.get()).toBeNull();
   });
 });
+
+describe("refresh during an outage", () => {
+  it("keeps the access token and reports the outage", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.example.test");
+    vi.resetModules();
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("fetch", vi.fn((input: string) =>
+      Promise.resolve(new Response("{}", { status: input.endsWith("/auth/browser/refresh") ? 503 : 401 }))
+    ));
+    const { http } = await import("./http-client");
+    const { tokenStorage } = await import("./token-storage");
+    tokenStorage.set("old-access");
+
+    await expect(http.get("/me/profile")).rejects.toMatchObject({ status: 503 });
+    expect(tokenStorage.get()).toBe("old-access");
+  });
+});

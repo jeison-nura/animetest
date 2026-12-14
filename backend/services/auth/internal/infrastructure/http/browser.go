@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
@@ -128,8 +129,12 @@ func (h *BrowserHandler) Login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "too many attempts, try again later", http.StatusTooManyRequests)
 		return
 	}
-	if err != nil {
+	if errors.Is(err, domain.ErrInvalidCredentials) {
 		http.Error(w, "invalid credentials", http.StatusUnauthorized)
+		return
+	}
+	if err != nil {
+		unavailable(w, err)
 		return
 	}
 	h.writePair(w, pair)
@@ -145,9 +150,13 @@ func (h *BrowserHandler) Refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pair, err := h.sessions.Refresh(r.Context(), cookie.Value)
-	if err != nil {
+	if errors.Is(err, domain.ErrInvalidRefresh) || errors.Is(err, domain.ErrRefreshReuse) {
 		h.setCookie(w, "", -1)
 		http.Error(w, "invalid session", http.StatusUnauthorized)
+		return
+	}
+	if err != nil {
+		unavailable(w, err) // keep the cookie: the session may still be good
 		return
 	}
 	h.writePair(w, pair)
@@ -160,10 +169,15 @@ func (h *BrowserHandler) Logout(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie(h.cookieName())
 	if err == nil && cookie.Value != "" {
 		if err := h.sessions.Logout(r.Context(), cookie.Value); err != nil {
-			http.Error(w, "logout unavailable", http.StatusServiceUnavailable)
+			unavailable(w, err)
 			return
 		}
 	}
 	h.setCookie(w, "", -1)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func unavailable(w http.ResponseWriter, err error) {
+	slog.Error("browser session request failed", "error", err)
+	http.Error(w, "temporarily unavailable, try again", http.StatusServiceUnavailable)
 }

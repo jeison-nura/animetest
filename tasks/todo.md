@@ -87,7 +87,7 @@ Los 401 al recargar son esperados (el token solo vive en memoria y se renueva).
   - Usar `DisallowUnknownFields` y `MaxBytesReader` en todos los handlers.
   *Hecho cuando:* tests de tabla cubren cada entrada inválida con 422.
 
-- [ ] **2.5 Separar "no encontrado" de "error interno" en Auth** [13]
+- [x] **2.5 Separar "no encontrado" de "error interno" en Auth** [13]
   `auth/internal/app/service.go` `Refresh` y `Logout`: solo
   `ErrInvalidRefresh` borra la cookie; los errores de base de datos devuelven
   503 y no fingen éxito.

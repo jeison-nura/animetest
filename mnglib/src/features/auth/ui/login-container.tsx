@@ -19,10 +19,13 @@ function LoginContainer() {
       await authApi.login(data.email, data.password);
       router.replace("/home");
     } catch (apiError) {
+      const status = apiError instanceof ApiError ? apiError.status : 0;
       setError(
-        apiError instanceof ApiError && apiError.status === 429
-          ? "Too many attempts. Try again in a few minutes."
-          : "Invalid email or password. Please try again."
+        status === 401
+          ? "Invalid email or password. Please try again."
+          : status === 429
+            ? "Too many attempts. Try again in a few minutes."
+            : "Sign-in is unavailable right now. Please try again."
       );
     }
   }
