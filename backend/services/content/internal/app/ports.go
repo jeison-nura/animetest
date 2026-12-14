@@ -37,6 +37,8 @@ type JobRepo interface {
 type ObjectStore interface {
 	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
 	PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error)
+	// Read returns a small object whole; domain.ErrNotFound when it does not exist.
+	Read(ctx context.Context, key string, maxBytes int64) ([]byte, error)
 	// Download fails with domain.ErrInvalidUpload before writing more than maxBytes.
 	Download(ctx context.Context, key, destPath string, maxBytes int64) error
 	Upload(ctx context.Context, key, srcPath string) error

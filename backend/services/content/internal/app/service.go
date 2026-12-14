@@ -76,11 +76,6 @@ func (s *Service) ListSourcesByEntry(ctx context.Context, entryID int64, kind do
 	return visible, nil
 }
 
-// shortcut: no grants until playback signs every segment (task 3.1).
-func (s *Service) GetStreamHandle(ctx context.Context, userID string, sourceID int64) (*StreamHandle, error) {
-	return nil, domain.ErrNotFound
-}
-
 // shortcut: no grants until chapters have processed pages (task 4.3).
 func (s *Service) GetSignedPages(ctx context.Context, userID string, sourceID int64) ([]SignedPage, error) {
 	return nil, domain.ErrNotFound

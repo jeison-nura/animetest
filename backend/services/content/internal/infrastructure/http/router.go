@@ -12,6 +12,7 @@ func NewRouter(handler *Handler) *Router {
 	// Consumo (usuário final vía gateway)
 	mux.HandleFunc("GET /sources/entry/{entryId}", handler.ListSources)
 	mux.HandleFunc("GET /sources/media/{id}/stream", handler.GetStream)
+	mux.HandleFunc("GET /sources/media/{id}/hls/{name}", handler.GetPlaylist)
 	mux.HandleFunc("GET /sources/media/{id}/pages", handler.GetPages)
 
 	// Publishers (scans / internal)

@@ -98,10 +98,22 @@ type mockStorage struct {
 	size            int64
 	sizeErr         error
 	deleted         []string
+	objects         map[string][]byte
+}
+
+func (m *mockStorage) Read(_ context.Context, key string, _ int64) ([]byte, error) {
+	content, ok := m.objects[key]
+	if !ok {
+		return nil, domain.ErrNotFound
+	}
+	return content, nil
 }
 
 func (m *mockStorage) PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error) {
 	m.presignGetCalls++
+	if m.presignGetURL == "" && m.presignGetErr == nil {
+		return "https://media.test/" + key + "?signed", nil
+	}
 	return m.presignGetURL, m.presignGetErr
 }
 func (m *mockStorage) PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error) {

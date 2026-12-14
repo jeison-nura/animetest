@@ -25,6 +25,7 @@ func TestGetStreamHandle_ReadyButUnreviewedSource(t *testing.T) {
 	}
 	storage := &mockStorage{presignGetURL: "https://media.example.com/signed"}
 	svc := newTestService(sources, providers, nil, storage, nil)
+	svc.roles = &mockRoleAuthorizer{}
 
 	handle, err := svc.GetStreamHandle(t.Context(), "user-1", 1)
 	if err != domain.ErrNotFound || handle != nil || storage.presignGetCalls != 0 {
@@ -44,6 +45,7 @@ func TestUnreviewedSourcesAreNotListedOrSigned(t *testing.T) {
 	}
 	storage := &mockStorage{presignGetURL: "https://media.example.test/unreviewed"}
 	svc := newTestService(sources, providers, nil, storage, nil)
+	svc.roles = &mockRoleAuthorizer{}
 	listed, err := svc.ListSourcesByEntry(t.Context(), 1, domain.KindEpisode, 1)
 	if err != nil || len(listed) != 0 {
 		t.Fatalf("unreviewed sources must not be listed, got %v, %v", listed, err)
@@ -103,6 +105,7 @@ func TestGetStreamHandle_NotOwner(t *testing.T) {
 	}
 	storage := &mockStorage{presignGetURL: "https://media.example.com/signed"}
 	svc := newTestService(sources, providers, nil, storage, nil)
+	svc.roles = &mockRoleAuthorizer{} // admins may preview; this user is not one
 
 	_, err := svc.GetStreamHandle(t.Context(), "user-1", 1)
 	if err == nil {

@@ -133,7 +133,8 @@ más `episodes` (anime) o `chapters` (manga); `rating` es numérico.
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/sources/entry/{entryId}` | fuentes disponibles para un entry |
-| GET | `/sources/media/{id}/stream` | URL firmada de stream (HLS) |
+| GET | `/sources/media/{id}/stream` | dónde reproducir: playlist HLS o enlace externo |
+| GET | `/sources/media/{id}/hls/{playlist}` | playlist con cada segmento firmado (JWT; admins también ven lo pendiente) |
 | GET | `/sources/media/{id}/pages` | URLs firmadas de páginas manga |
 | POST | `/providers` | crear proveedor (scans) |
 | POST | `/provider/sources` | registrar source |

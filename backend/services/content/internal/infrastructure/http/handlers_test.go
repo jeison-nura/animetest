@@ -42,6 +42,9 @@ func (s *stubContentService) CompleteUpload(ctx context.Context, userID string, 
 func (s *stubContentService) GetJob(ctx context.Context, userID string, jobID string) (*domain.UploadJob, error) {
 	return nil, nil
 }
+func (s *stubContentService) GetPlaylist(context.Context, string, int64, string) ([]byte, error) {
+	return nil, nil
+}
 func (s *stubContentService) ListForReview(context.Context, string, domain.ReviewStatus) ([]app.ReviewItem, error) {
 	return nil, nil
 }

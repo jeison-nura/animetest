@@ -16,6 +16,7 @@ import (
 type ContentService interface {
 	ListSourcesByEntry(ctx context.Context, entryID int64, kind domain.SourceKind, number float64) ([]*domain.Source, error)
 	GetStreamHandle(ctx context.Context, userID string, sourceID int64) (*app.StreamHandle, error)
+	GetPlaylist(ctx context.Context, userID string, sourceID int64, name string) ([]byte, error)
 	GetSignedPages(ctx context.Context, userID string, sourceID int64) ([]app.SignedPage, error)
 	RegisterSource(ctx context.Context, userID string, req app.RegisterSourceRequest) (*domain.Source, error)
 	StartUpload(ctx context.Context, userID string, req app.StartUploadRequest) (*app.UploadHandle, error)
@@ -120,6 +121,23 @@ func (h *Handler) GetStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, handle)
+}
+
+// GET /sources/media/{id}/hls/{name}
+func (h *Handler) GetPlaylist(w http.ResponseWriter, r *http.Request) {
+	sourceID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeDomainError(w, domain.ErrNotFound)
+		return
+	}
+	playlist, err := h.service.GetPlaylist(r.Context(), userIDFromRequest(r), sourceID, r.PathValue("name"))
+	if err != nil {
+		writeDomainError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	w.Header().Set("Cache-Control", "no-store") // it carries signed URLs
+	w.Write(playlist)
 }
 
 // GET /sources/{id}/pages

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -80,6 +81,29 @@ func (s *S3Storage) Download(ctx context.Context, key, destPath string, maxBytes
 		return fmt.Errorf("download %s: %w", key, err)
 	}
 	return nil
+}
+
+func (s *S3Storage) Read(ctx context.Context, key string, maxBytes int64) ([]byte, error) {
+	object, err := s.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(s.bucket),
+		Key:    aws.String(key),
+	})
+	var missing *types.NoSuchKey
+	if errors.As(err, &missing) {
+		return nil, domain.ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get %s: %w", key, err)
+	}
+	defer object.Body.Close()
+	content, err := io.ReadAll(io.LimitReader(object.Body, maxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", key, err)
+	}
+	if int64(len(content)) > maxBytes {
+		return nil, fmt.Errorf("%s is larger than %d bytes", key, maxBytes)
+	}
+	return content, nil
 }
 
 func (s *S3Storage) Upload(ctx context.Context, key, srcPath string) error {
