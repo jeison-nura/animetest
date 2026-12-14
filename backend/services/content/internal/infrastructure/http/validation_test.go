@@ -26,21 +26,21 @@ func TestPublisherWritesValidateTheirInput(t *testing.T) {
 		path, body string
 		want       int
 	}{
-		"source ok":           {"/provider/sources", source("episode", "hls", ""), 201},
-		"link ok":             {"/provider/sources", source("episode", "link", "https://example.org/v"), 201},
-		"bad source kind":     {"/provider/sources", source("movie", "hls", ""), bad},
-		"bad format":          {"/provider/sources", source("episode", "exe", ""), bad},
-		"script url":          {"/provider/sources", source("episode", "link", "javascript:alert(1)"), bad},
-		"plain http url":      {"/provider/sources", source("episode", "link", "http://example.org"), bad},
-		"url without host":    {"/provider/sources", source("episode", "link", "https:///x"), bad},
-		"provider ok":         {"/providers", provider("my-scan", "My Scan", "scan"), 201},
-		"internal provider":   {"/providers", provider("mnglib-2", "MngLib", "internal"), bad},
-		"bad slug":            {"/providers", provider("My Scan", "x", "scan"), bad},
-		"long name":           {"/providers", provider("my-scan", strings.Repeat("x", 101), "scan"), bad},
-		"filename with path":  {"/uploads", `{"sourceId":1,"filename":"../../etc/passwd"}`, bad},
-		"filename dot dot":    {"/uploads", `{"sourceId":1,"filename":".."}`, bad},
-		"job id not a uuid":   {"/uploads/1'--/complete", ``, http.StatusNotFound},
-		"extra field":         {"/providers", `{"slug":"my-scan","name":"x","ownerId":"y"}`, bad},
+		"source ok":          {"/provider/sources", source("episode", "hls", ""), 201},
+		"link ok":            {"/provider/sources", source("episode", "link", "https://example.org/v"), 201},
+		"bad source kind":    {"/provider/sources", source("movie", "hls", ""), bad},
+		"bad format":         {"/provider/sources", source("episode", "exe", ""), bad},
+		"script url":         {"/provider/sources", source("episode", "link", "javascript:alert(1)"), bad},
+		"plain http url":     {"/provider/sources", source("episode", "link", "http://example.org"), bad},
+		"url without host":   {"/provider/sources", source("episode", "link", "https:///x"), bad},
+		"provider ok":        {"/providers", provider("my-scan", "My Scan", "scan"), 201},
+		"internal provider":  {"/providers", provider("mnglib-2", "MngLib", "internal"), bad},
+		"bad slug":           {"/providers", provider("My Scan", "x", "scan"), bad},
+		"long name":          {"/providers", provider("my-scan", strings.Repeat("x", 101), "scan"), bad},
+		"filename with path": {"/uploads", `{"sourceId":1,"filename":"../../etc/passwd"}`, bad},
+		"filename dot dot":   {"/uploads", `{"sourceId":1,"filename":".."}`, bad},
+		"job id not a uuid":  {"/uploads/1'--/complete", ``, http.StatusNotFound},
+		"extra field":        {"/providers", `{"slug":"my-scan","name":"x","ownerId":"y"}`, bad},
 	} {
 		t.Run(label, func(t *testing.T) {
 			recorder := httptest.NewRecorder()

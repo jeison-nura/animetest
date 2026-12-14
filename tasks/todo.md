@@ -135,7 +135,7 @@ Pendiente de decidir: el límite de 120 peticiones por minuto es bajo (RATE_LIMI
   En `main.yml`: quitar `@everyone` y el insulto, fijar la acción por SHA.
   *Hecho cuando:* un PR muestra todos los checks en verde y uno roto en rojo.
 
-- [ ] **4.2 Arranque reproducible** [16]
+- [x] **4.2 Arranque reproducible** [16]
   - `backend/.env.example` con todas las variables obligatorias y cómo generar
     la clave RSA.
   - Corregir `mnglib/.env.example` (sin `/api/v1`).
