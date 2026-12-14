@@ -41,8 +41,15 @@ func (s *Service) Moderate(ctx context.Context, userID string, sourceID int64, t
 	if err != nil {
 		return err
 	}
-	if to == domain.ReviewApproved && s.isSourceOwner(ctx, source, userID) {
-		return domain.ErrForbidden // nobody approves their own content
+	if to == domain.ReviewApproved {
+		// Nobody approves their own content, and an unknown owner blocks approval.
+		provider, err := s.providers.GetBySlug(ctx, source.ProviderID)
+		if err != nil {
+			return fmt.Errorf("check source owner: %w", err)
+		}
+		if provider.OwnerID != nil && *provider.OwnerID == userID {
+			return domain.ErrForbidden
+		}
 	}
 	if err := s.sources.Review(ctx, sourceID, to, userID, reason); err != nil {
 		return err

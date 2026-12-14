@@ -96,3 +96,18 @@ func TestAReadySourceAcceptsNoFurtherUpload(t *testing.T) {
 		t.Fatal("transcode was requested for a ready source")
 	}
 }
+
+// If ownership cannot be established, it cannot be ruled out either.
+func TestApprovalFailsClosedWhenTheOwnerIsUnknown(t *testing.T) {
+	lookupDown := errors.New("database down")
+	for name, providerErr := range map[string]error{"lookup fails": lookupDown, "provider missing": domain.ErrProviderNotFound} {
+		service, sources, _ := moderationFixture(true)
+		service.providers = &mockProviderRepo{getBySlugErr: providerErr}
+		if err := service.Moderate(t.Context(), "admin", 7, domain.ReviewApproved, ""); !errors.Is(err, providerErr) {
+			t.Errorf("%s: error = %v", name, err)
+		}
+		if len(sources.reviews) != 0 {
+			t.Errorf("%s: approved anyway", name)
+		}
+	}
+}
