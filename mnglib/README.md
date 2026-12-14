@@ -47,7 +47,7 @@ src/
   app/            # Rutas (App Router): home, search, profile, my-list, read, watch, login
   entities/       # Modelos y APIs de dominio: catalog, user
   features/       # Casos de uso: auth, episode-interactions
-  widgets/        # Bloques grandes de UI: hero-carousel, video-player, manga-reader, side-nav
+  widgets/        # Bloques grandes de UI: hero-carousel, side-nav
   shared/         # UI base, config, helpers, cliente HTTP
 ```
 
