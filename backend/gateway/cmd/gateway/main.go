@@ -69,17 +69,7 @@ func main() {
 	}))
 	mux := newRouter(authmw.StripIdentityHeaders(authProxy), protected)
 
-	handler := middleware.Recover(logger,
-		middleware.Logging(logger,
-			middleware.RateLimit(limiter, cfg.TrustedProxies,
-				middleware.BodyLimit(int64(cfg.BodyLimitMB)*1024*1024,
-					middleware.CORS(cfg.AllowedOrigin,
-						middleware.StripTrailingSlash(mux),
-					),
-				),
-			),
-		),
-	)
+	handler := wrap(logger, limiter, cfg, mux)
 
 	server := &http.Server{
 		Addr:         ":" + cfg.Port,
@@ -106,6 +96,22 @@ func main() {
 		logger.Error("graceful shutdown failed", "error", err)
 	}
 	logger.Info("gateway stopped")
+}
+
+// wrap applies the edge middleware. CORS sits outside the rate limit so the
+// browser can read a 429.
+func wrap(logger *slog.Logger, limiter *middleware.RateLimiter, cfg config.Config, next http.Handler) http.Handler {
+	return middleware.Recover(logger,
+		middleware.Logging(logger,
+			middleware.CORS(cfg.AllowedOrigin,
+				middleware.RateLimit(limiter, cfg.TrustedProxies,
+					middleware.BodyLimit(int64(cfg.BodyLimitMB)*1024*1024,
+						middleware.StripTrailingSlash(next),
+					),
+				),
+			),
+		),
+	)
 }
 
 func newRouter(auth, protected http.Handler) *http.ServeMux {

@@ -88,7 +88,7 @@ func BodyLimit(maxBytes int64, next http.Handler) http.Handler {
 	})
 }
 
-type rateLimiter struct {
+type RateLimiter struct {
 	mu       sync.Mutex
 	visitors map[string]*visitor
 	limit    int
@@ -99,8 +99,8 @@ type visitor struct {
 	lastRef time.Time
 }
 
-func NewRateLimiter(requestsPerMinute int) *rateLimiter {
-	rl := &rateLimiter{
+func NewRateLimiter(requestsPerMinute int) *RateLimiter {
+	rl := &RateLimiter{
 		visitors: make(map[string]*visitor),
 		limit:    requestsPerMinute,
 	}
@@ -108,7 +108,7 @@ func NewRateLimiter(requestsPerMinute int) *rateLimiter {
 	return rl
 }
 
-func (rl *rateLimiter) cleanup() {
+func (rl *RateLimiter) cleanup() {
 	ticker := time.NewTicker(time.Minute)
 	for range ticker.C {
 		rl.mu.Lock()
@@ -122,7 +122,7 @@ func (rl *rateLimiter) cleanup() {
 	}
 }
 
-func (rl *rateLimiter) allow(key string) bool {
+func (rl *RateLimiter) allow(key string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
@@ -147,7 +147,7 @@ func (rl *rateLimiter) allow(key string) bool {
 	return true
 }
 
-func RateLimit(rl *rateLimiter, trustedProxies []string, next http.Handler) http.Handler {
+func RateLimit(rl *RateLimiter, trustedProxies []string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.RemoteAddr
 		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
