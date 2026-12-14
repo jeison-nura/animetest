@@ -156,6 +156,10 @@ publicado antes de que Activity empezara a escuchar. Se leen en
 
 ## Fase 6 — Cuentas
 
+**Aplazada (2026-12-14):** no hay servicio SMTP. Solo queda el puerto `Mailer`
+en Auth. Diseño y plan en `docs/superpowers/`. No abrir el registro al público
+hasta completarla.
+
 - [ ] **6.1 Envío de correo**
   Puerto de correo en Auth con SMTP; Mailpit en compose para local.
   *Hecho cuando:* test de integración contra Mailpit.
