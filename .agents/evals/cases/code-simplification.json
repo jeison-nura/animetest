@@ -1,0 +1,29 @@
+{
+  "skill_name": "code-simplification",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "This function works but it is way too clever, simplify it without changing behavior",
+        "top_k": 3
+      },
+      {
+        "prompt": "Reduce the complexity of this module so juniors can maintain it",
+        "top_k": 3
+      },
+      {
+        "prompt": "Clean up this working code, it has grown hard to follow",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Add a feature flag system to the app",
+        "owner": "incremental-implementation"
+      },
+      {
+        "prompt": "Diagnose why the build broke overnight",
+        "owner": "debugging-and-error-recovery"
+      }
+    ]
+  }
+}
