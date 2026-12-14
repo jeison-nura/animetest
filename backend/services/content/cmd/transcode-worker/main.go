@@ -273,26 +273,34 @@ func (r *transcodeRunner) download(ctx context.Context, key, destination string)
 }
 
 func (r *transcodeRunner) transcode(ctx context.Context, input, outputDir string, req TranscodeRequest) error {
-	command := exec.CommandContext(
-		ctx,
-		r.ffmpegBin,
+	// Exits non-zero when the input has no audio stream.
+	hasAudio := exec.CommandContext(ctx, r.ffmpegBin, "-v", "error", "-i", input,
+		"-map", "0:a:0", "-frames:a", "1", "-f", "null", "-").Run() == nil
+
+	// -2 keeps the source aspect ratio with an even width, as x264 requires.
+	args := []string{
 		"-i", input,
-		"-filter_complex", "[0:v]split=2[v1][v2];[v1]scale=w=1920:h=1080[v1out];[v2]scale=w=1280:h=720[v2out]",
+		"-filter_complex", "[0:v]split=2[v1][v2];[v1]scale=w=-2:h=1080[v1out];[v2]scale=w=-2:h=720[v2out]",
 		"-map", "[v1out]", "-c:v:0", "libx264", "-b:v:0", "5000k",
 		"-map", "[v2out]", "-c:v:1", "libx264", "-b:v:1", "2800k",
-		"-map", "a:0", "-map", "a:0",
-		"-c:a", "aac", "-b:a", "128k", "-ac", "2",
+	}
+	variants := "v:0 v:1"
+	if hasAudio {
+		args = append(args, "-map", "a:0", "-map", "a:0", "-c:a", "aac", "-b:a", "128k", "-ac", "2")
+		variants = "v:0,a:0 v:1,a:1"
+	}
+	command := exec.CommandContext(ctx, r.ffmpegBin, append(args,
 		"-f", "hls",
 		"-hls_time", "4",
 		"-hls_playlist_type", "vod",
 		"-hls_segment_type", "mpegts",
-		"-hls_segment_filename", filepath.Join(outputDir, "seg_%03d.ts"),
+		"-hls_segment_filename", filepath.Join(outputDir, "seg_%v_%03d.ts"),
 		"-master_pl_name", "master.m3u8",
-		"-var_stream_map", "v:0,a:0 v:1,a:1",
+		"-var_stream_map", variants,
 		"-progress", "pipe:1",
 		"-nostats",
-		filepath.Join(outputDir, "stream0.m3u8"),
-	)
+		filepath.Join(outputDir, "stream_%v.m3u8"),
+	)...)
 
 	stdout, err := command.StdoutPipe()
 	if err != nil {
@@ -316,10 +324,16 @@ func (r *transcodeRunner) transcode(ctx context.Context, input, outputDir string
 	}()
 
 	errLines := make(chan string, 1)
-	go readLastError(stderr, errLines)
+	stderrDone := make(chan struct{})
+	go func() {
+		defer close(stderrDone)
+		readLastError(stderr, errLines)
+	}()
 
-	waitErr := command.Wait()
+	// Wait closes the pipes, so both readers must finish first.
 	progressErr := <-progressDone
+	<-stderrDone
+	waitErr := command.Wait()
 	if waitErr != nil {
 		select {
 		case line := <-errLines:
@@ -359,11 +373,12 @@ func readProgress(reader io.Reader, callback func(int)) error {
 func readLastError(reader io.Reader, lines chan<- string) {
 	scanner := bufio.NewScanner(reader)
 	scanner.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	last := ""
 	for scanner.Scan() {
-		select {
-		case lines <- scanner.Text():
-		default:
-		}
+		last = scanner.Text()
+	}
+	if last != "" {
+		lines <- last
 	}
 }
 

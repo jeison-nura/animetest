@@ -5,7 +5,7 @@ El número entre corchetes es el hallazgo de la auditoría del 2026-12-13.
 
 ## Fase 0 — Guardar el trabajo
 
-- [ ] **0.1 Commit del trabajo pendiente** [1]
+- [x] **0.1 Commit del trabajo pendiente** [1]
   Crear una rama y hacer commit, por grupos lógicos, de los 71 archivos
   modificados y las carpetas sin seguimiento (`infrastructure/`, tests, roles,
   `specs/`, `.agents/`, `.opencode/`).
@@ -13,7 +13,7 @@ El número entre corchetes es el hallazgo de la auditoría del 2026-12-13.
 
 ## Fase 1 — Que funcione de punta a punta
 
-- [ ] **1.1 Arreglar la transcodificación** [2]
+- [x] **1.1 Arreglar la transcodificación** [2]
   `content/cmd/transcode-worker/main.go`: usar `%v` en
   `-hls_segment_filename` y en la playlist (`stream_%v.m3u8`), con la clave de
   la playlist acorde en `app/types.go`. Escalar manteniendo la proporción
