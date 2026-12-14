@@ -52,14 +52,27 @@ func NewS3Storage(ctx context.Context, endpoint, region, accessKey, secretKey, b
 	}, nil
 }
 
-func (s *S3Storage) Download(ctx context.Context, key, destPath string) error {
+// limitedFile refuses writes past max, whatever size the object claimed to be.
+type limitedFile struct {
+	file *os.File
+	max  int64
+}
+
+func (l limitedFile) WriteAt(p []byte, off int64) (int, error) {
+	if off+int64(len(p)) > l.max {
+		return 0, fmt.Errorf("%w: file exceeds %d bytes", domain.ErrInvalidUpload, l.max)
+	}
+	return l.file.WriteAt(p, off)
+}
+
+func (s *S3Storage) Download(ctx context.Context, key, destPath string, maxBytes int64) error {
 	f, err := os.Create(destPath)
 	if err != nil {
 		return fmt.Errorf("create %s: %w", destPath, err)
 	}
 	defer f.Close()
 
-	_, err = s.downloader.Download(ctx, f, &s3.GetObjectInput{
+	_, err = s.downloader.Download(ctx, limitedFile{file: f, max: maxBytes}, &s3.GetObjectInput{
 		Bucket: aws.String(s.bucket),
 		Key:    aws.String(key),
 	})

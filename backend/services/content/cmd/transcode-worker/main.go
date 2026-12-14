@@ -277,7 +277,7 @@ func (r *transcodeRunner) run(ctx context.Context, req TranscodeRequest) error {
 }
 
 func (r *transcodeRunner) download(ctx context.Context, key, destination string) error {
-	return r.storage.Download(ctx, key, destination)
+	return r.storage.Download(ctx, key, destination, r.maxUploadBytes)
 }
 
 func (r *transcodeRunner) transcode(ctx context.Context, input, outputDir string, req TranscodeRequest) error {

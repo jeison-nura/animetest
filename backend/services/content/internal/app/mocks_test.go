@@ -96,8 +96,8 @@ func (m *mockStorage) PresignPut(ctx context.Context, key string, ttl time.Durat
 	m.presignPutCalls++
 	return "https://example.com/put", nil
 }
-func (m *mockStorage) Download(ctx context.Context, key, dest string) error { return m.downloadErr }
-func (m *mockStorage) Upload(ctx context.Context, key, src string) error    { return nil }
+func (m *mockStorage) Download(context.Context, string, string, int64) error { return m.downloadErr }
+func (m *mockStorage) Upload(ctx context.Context, key, src string) error     { return nil }
 
 func (m *mockStorage) Size(context.Context, string) (int64, error) { return m.size, m.sizeErr }
 func (m *mockStorage) Delete(_ context.Context, key string) error {
