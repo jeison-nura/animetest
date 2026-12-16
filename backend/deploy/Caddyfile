@@ -1,0 +1,30 @@
+# Public edge: the only thing that listens outside this machine.
+# *.localhost names get certificates from Caddy's internal CA; real domains get Let's Encrypt.
+{
+	email {$ACME_EMAIL}
+}
+
+(secure) {
+	header Strict-Transport-Security "max-age=31536000"
+}
+
+app.{$DOMAIN} {
+	import secure
+	reverse_proxy web:3000
+}
+
+api.{$DOMAIN} {
+	import secure
+	reverse_proxy gateway:8080
+}
+
+media.{$DOMAIN} {
+	import secure
+	# Only signed object URLs in the media bucket; MinIO's admin API stays private.
+	handle /media/* {
+		reverse_proxy minio:9000
+	}
+	handle {
+		respond 404
+	}
+}

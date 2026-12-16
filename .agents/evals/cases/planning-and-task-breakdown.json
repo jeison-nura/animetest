@@ -1,0 +1,29 @@
+{
+  "skill_name": "planning-and-task-breakdown",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "Break this spec into small verifiable tasks with acceptance criteria",
+        "top_k": 3
+      },
+      {
+        "prompt": "Turn the PRD into an ordered task list we can execute",
+        "top_k": 3
+      },
+      {
+        "prompt": "Plan the work into implementable chunks before we start coding",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Debug the crash on startup",
+        "owner": "debugging-and-error-recovery"
+      },
+      {
+        "prompt": "Encode the output so it is safe against XSS",
+        "owner": "security-and-hardening"
+      }
+    ]
+  }
+}

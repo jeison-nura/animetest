@@ -8,8 +8,8 @@ import (
 )
 
 type Config struct {
-	Port          string
-	DatabaseURL   string
+	Port            string
+	DatabaseURL     string
 	AccessTokenTTL  time.Duration
 	RefreshTokenTTL time.Duration
 }
@@ -17,7 +17,7 @@ type Config struct {
 func Load() Config {
 	return Config{
 		Port:            envOr("PORT", "8081"),
-		DatabaseURL:     envOr("DATABASE_URL", "postgres://mnglib:mnglib_dev@localhost:5432/auth?sslmode=disable"),
+		DatabaseURL:     os.Getenv("DATABASE_URL"),
 		AccessTokenTTL:  envDuration("ACCESS_TOKEN_TTL", 15*time.Minute),
 		RefreshTokenTTL: envDuration("REFRESH_TOKEN_TTL", 720*time.Hour),
 	}

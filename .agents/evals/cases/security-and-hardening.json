@@ -1,0 +1,37 @@
+{
+  "skill_name": "security-and-hardening",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "Audit this file upload handler for vulnerabilities",
+        "top_k": 3
+      },
+      {
+        "prompt": "Is this login flow safe against the OWASP top ten?",
+        "top_k": 3
+      },
+      {
+        "prompt": "Harden the webhook endpoint that fetches user-supplied URLs",
+        "top_k": 3
+      },
+      {
+        "prompt": "Run a dependency audit and triage the findings",
+        "top_k": 3
+      },
+      {
+        "prompt": "Is this new package safe to install? Check for typosquatting and supply chain risk",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Rename these variables for clarity",
+        "owner": "code-simplification"
+      },
+      {
+        "prompt": "Set up the release tagging workflow",
+        "owner": "git-workflow-and-versioning"
+      }
+    ]
+  }
+}

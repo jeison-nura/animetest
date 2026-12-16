@@ -4,15 +4,15 @@ Aplicación web de anime y manga construida con Next.js (App Router), React, Typ
 
 ## Requisitos
 
-- Node.js >= 18
-- npm (o pnpm)
+- Node.js compatible con las versiones fijadas en `package.json`
+- pnpm (`pnpm-lock.yaml` es el lockfile principal; no usar npm install)
 
 ## Puesta en marcha
 
 ```bash
-npm install
+pnpm install --frozen-lockfile
 cp .env.example .env.local
-npm run dev
+pnpm dev
 ```
 
 Abre `http://localhost:3000`.
@@ -23,7 +23,8 @@ Abre `http://localhost:3000`.
 # Vacío → modo mock (datos de ejemplo, no requiere backend)
 NEXT_PUBLIC_API_URL=
 
-# Apuntando al gateway backend → API real
+# Apuntando al gateway backend → API real (con HTTPS: https://api.mnglib.localhost,
+# que compose ya compila en la imagen de la web)
 NEXT_PUBLIC_API_URL=http://localhost:8080
 ```
 
@@ -32,11 +33,11 @@ Ver `.env.example` y `.env.local.example`.
 ## Scripts
 
 ```bash
-npm run dev         # servidor de desarrollo
-npm run build       # build de producción
-npm run start       # servir build de producción
-npm run lint        # ESLint
-npm run typecheck   # TypeScript
+pnpm dev           # servidor de desarrollo
+pnpm build         # build de producción
+pnpm start         # servir build de producción
+pnpm lint          # ESLint
+pnpm typecheck     # TypeScript
 ```
 
 ## Estructura
@@ -46,7 +47,7 @@ src/
   app/            # Rutas (App Router): home, search, profile, my-list, read, watch, login
   entities/       # Modelos y APIs de dominio: catalog, user
   features/       # Casos de uso: auth, episode-interactions
-  widgets/        # Bloques grandes de UI: hero-carousel, video-player, manga-reader, side-nav
+  widgets/        # Bloques grandes de UI: content-row, profile
   shared/         # UI base, config, helpers, cliente HTTP
 ```
 

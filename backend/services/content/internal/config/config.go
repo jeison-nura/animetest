@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -12,32 +13,36 @@ import (
 )
 
 type Config struct {
-	Port                string
-	DatabaseURL         string
-	NatsURL             string
-	StorageProvider     string
-	StorageEndpoint     string
-	StorageRegion       string
-	StorageAccessKey    string
-	StorageSecretKey    string
-	StorageUsePathStyle bool
-	MediaBucket         string
-	PresignTTL          time.Duration
+	Port                  string
+	DatabaseURL           string
+	NatsURL               string
+	StorageProvider       string
+	StorageEndpoint       string
+	StoragePublicEndpoint string
+	StorageRegion         string
+	StorageAccessKey      string
+	StorageSecretKey      string
+	StorageUsePathStyle   bool
+	MaxUploadMB           int64
+	MediaBucket           string
+	PresignTTL            time.Duration
 }
 
 func Load() Config {
 	return Config{
-		Port:          envOr("PORT", "8084"),
-		DatabaseURL:   envOr("DATABASE_URL", "postgres://mnglib:mnglib_dev@localhost:5432/content?sslmode=disable"),
-		NatsURL:       envOr("NATS_URL", "nats://localhost:4222"),
-		StorageProvider:     envOr("STORAGE_PROVIDER", "s3"),
-		StorageEndpoint:     envOr("STORAGE_ENDPOINT", "http://localhost:9000"),
-		StorageRegion:       envOr("STORAGE_REGION", "us-east-1"),
-		StorageAccessKey:    envOr("STORAGE_ACCESS_KEY", "mnglib"),
-		StorageSecretKey:    envOr("STORAGE_SECRET_KEY", "mnglib_dev"),
-		StorageUsePathStyle: envOr("STORAGE_PATH_STYLE", "true") == "true",
-		MediaBucket:         envOr("MEDIA_BUCKET", "media"),
-		PresignTTL:          envDuration("PRESIGN_TTL", time.Hour),
+		Port:                  envOr("PORT", "8084"),
+		DatabaseURL:           os.Getenv("DATABASE_URL"),
+		NatsURL:               envOr("NATS_URL", "nats://localhost:4222"),
+		StorageProvider:       envOr("STORAGE_PROVIDER", "s3"),
+		StorageEndpoint:       envOr("STORAGE_ENDPOINT", "http://localhost:9000"),
+		StoragePublicEndpoint: os.Getenv("STORAGE_PUBLIC_ENDPOINT"),
+		StorageRegion:         envOr("STORAGE_REGION", "us-east-1"),
+		StorageAccessKey:      os.Getenv("STORAGE_ACCESS_KEY"),
+		StorageSecretKey:      os.Getenv("STORAGE_SECRET_KEY"),
+		StorageUsePathStyle:   envOr("STORAGE_PATH_STYLE", "true") == "true",
+		MediaBucket:           envOr("MEDIA_BUCKET", "media"),
+		PresignTTL:            envDuration("PRESIGN_TTL", time.Hour),
+		MaxUploadMB:           envInt("MAX_UPLOAD_MB", 1024),
 	}
 }
 
@@ -54,18 +59,11 @@ func (c Config) Validate() error {
 			c.StorageProvider, strings.Join(app.SupportedStorageProviders, ", "))
 	}
 
-	switch provider {
-	case "s3":
-		if c.StorageEndpoint == "" && c.StorageAccessKey == "" {
-			return errors.New("STORAGE_ACCESS_KEY is required for s3 provider")
-		}
-	case "minio", "gcs":
-		if c.StorageEndpoint == "" {
-			return fmt.Errorf("STORAGE_ENDPOINT is required for %s provider", provider)
-		}
-		if c.StorageAccessKey == "" || c.StorageSecretKey == "" {
-			return fmt.Errorf("STORAGE_ACCESS_KEY and STORAGE_SECRET_KEY are required for %s", provider)
-		}
+	if provider != "s3" && c.StorageEndpoint == "" {
+		return fmt.Errorf("STORAGE_ENDPOINT is required for %s provider", provider)
+	}
+	if c.StorageAccessKey == "" || c.StorageSecretKey == "" {
+		return errors.New("STORAGE_ACCESS_KEY and STORAGE_SECRET_KEY are required")
 	}
 	if c.MediaBucket == "" {
 		return errors.New("MEDIA_BUCKET is required")
@@ -81,6 +79,14 @@ func envOr(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func envInt(key string, fallback int64) int64 {
+	parsed, err := strconv.ParseInt(os.Getenv(key), 10, 64)
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
 }
 
 func envDuration(key string, fallback time.Duration) time.Duration {

@@ -14,6 +14,7 @@ var (
 type UploadJob struct {
 	ID        string    `json:"-"`
 	SourceID  int64     `json:"-"`
+	OwnerID   *string   `json:"-"`
 	State     string    `json:"-"`
 	Progress  int       `json:"-"`
 	Error     *string   `json:"-"`

@@ -21,9 +21,10 @@ export type LoginFormData = {
 type LoginFormProps = {
   onSubmit?: (data: LoginFormData) => void | Promise<void>;
   error?: string | null;
+  notice?: string | null;
 };
 
-function LoginForm({ onSubmit, error }: LoginFormProps) {
+function LoginForm({ onSubmit, error, notice }: LoginFormProps) {
   const [isPending, setIsPending] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -42,20 +43,25 @@ function LoginForm({ onSubmit, error }: LoginFormProps) {
   }
 
   return (
-    <Card className="w-[350px]">
-      <CardHeader>
-        <CardTitle>Login</CardTitle>
+    <Card className="w-full">
+      <CardHeader className="text-center">
+        <CardTitle className="font-display text-2xl">Sign in</CardTitle>
         <CardDescription>
           Enter your credentials to access your account
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          {notice && (
+            <p role="status" className="text-center text-sm text-brand-light">
+              {notice}
+            </p>
+          )}
           <div className="flex flex-col gap-2">
             <label htmlFor="email" className="text-sm font-medium">
               Email
             </label>
-            <Input
+            <Input className="h-10"
               id="email"
               name="email"
               type="email"
@@ -68,7 +74,7 @@ function LoginForm({ onSubmit, error }: LoginFormProps) {
             <label htmlFor="password" className="text-sm font-medium">
               Password
             </label>
-            <Input
+            <Input className="h-10"
               id="password"
               name="password"
               type="password"
@@ -77,7 +83,7 @@ function LoginForm({ onSubmit, error }: LoginFormProps) {
               required
             />
           </div>
-          <Button type="submit" disabled={isPending}>
+          <Button type="submit" size="lg" disabled={isPending}>
             {isPending ? "Signing in..." : "Sign in"}
           </Button>
           {error && (
@@ -85,7 +91,7 @@ function LoginForm({ onSubmit, error }: LoginFormProps) {
               {error}
             </p>
           )}
-          <p className="text-sm text-muted-foreground">
+          <p className="text-center text-sm text-muted-foreground">
             Don&apos;t have an account?{" "}
             <Link href="/register" className="font-medium text-primary hover:underline">
               Create one

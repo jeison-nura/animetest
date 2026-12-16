@@ -51,7 +51,7 @@ function ProfilePageView() {
   );
 
   if (error) {
-    return <AsyncError onRetry={refetch} />;
+    return <AsyncError error={error} onRetry={refetch} />;
   }
 
   if (isLoading || !data) {
@@ -60,17 +60,17 @@ function ProfilePageView() {
 
   return (
     <ProfileView
-      profile={data.profile}
-      stats={data.stats}
-      genreAffinities={data.genreAffinities}
-      recentActivity={data.recentActivity}
-      watchHistory={data.watchHistory}
-      achievements={data.achievements}
-      settings={data.settings}
-      currentlyWatching={data.currentlyWatching.slice(0, 3)}
-      myAnimeList={data.myAnimeList}
-      myMangaList={data.myMangaList}
-    />
+        profile={data.profile}
+        stats={data.stats}
+        genreAffinities={data.genreAffinities}
+        recentActivity={data.recentActivity}
+        watchHistory={data.watchHistory}
+        achievements={data.achievements}
+        settings={data.settings}
+        currentlyWatching={data.currentlyWatching.slice(0, 3)}
+        myAnimeList={data.myAnimeList}
+        myMangaList={data.myMangaList}
+      />
   );
 }
 

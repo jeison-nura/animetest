@@ -1,7 +1,7 @@
 import type { CatalogEntry } from "@entities/catalog";
 
 export interface User {
-  id: number;
+  id: number | string;
   username: string;
   handle: string;
   email?: string;
@@ -55,7 +55,7 @@ export interface UserProfileSettings {
   country: string;
 }
 
-export type ListStatus = "completed" | "inProgress";
+export type ListStatus = "completed" | "inProgress" | "planned";
 
 export interface UserListEntry<TEntry = CatalogEntry> {
   entry: TEntry;

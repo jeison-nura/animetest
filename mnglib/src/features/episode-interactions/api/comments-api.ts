@@ -1,4 +1,4 @@
-import { http, isMockMode, mockDelay } from "@shared/api";
+import { isMockMode, mockDelay } from "@shared/api";
 
 import type { EpisodeComment } from "../model/types";
 import * as commentsMocks from "./mock-comments";
@@ -9,6 +9,8 @@ export const commentsApi = {
       await mockDelay();
       return commentsMocks.getEpisodeComments();
     }
-    return http.get<EpisodeComment[]>(`/episodes/${episodeId}/comments`);
+    // No comments service yet.
+    void episodeId;
+    return [];
   },
 };

@@ -1,0 +1,41 @@
+{
+  "skill_name": "spec-driven-development",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "Write a spec for the new billing feature before we write any code",
+        "top_k": 3
+      },
+      {
+        "prompt": "Draft a PRD with objectives and boundaries for this project",
+        "top_k": 3
+      },
+      {
+        "prompt": "We are starting a new service, define the requirements first",
+        "top_k": 3
+      },
+      {
+        "prompt": "This one requirement covers identity, billing, notifications, and reporting — decompose it into independently specifiable modules first",
+        "top_k": 3
+      },
+      {
+        "prompt": "Before we spec this platform, map the capabilities and their dependency order",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Trace this request across our services",
+        "owner": "observability-and-instrumentation"
+      },
+      {
+        "prompt": "Simplify this clever one-liner into readable code",
+        "owner": "code-simplification"
+      },
+      {
+        "prompt": "Break the approved spec into ordered implementation tasks",
+        "owner": "planning-and-task-breakdown"
+      }
+    ]
+  }
+}

@@ -1,9 +1,9 @@
 FROM golang:1.24-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum* ./
-RUN go mod download || true
+RUN go mod download
 COPY . .
-RUN go mod tidy && CGO_ENABLED=0 go build -ldflags="-s -w" -o /bin/activity ./cmd/activity
+RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /bin/activity ./cmd/activity
 
 # healthchecker estático (distroless no tiene shell)
 FROM golang:1.24-alpine AS healthcheck-build

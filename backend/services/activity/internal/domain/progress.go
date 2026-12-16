@@ -3,11 +3,11 @@ package domain
 import "time"
 
 type Progress struct {
-	CatalogID  int64     `json:"-"`
-	Episode    string    `json:"-"`
-	Progress   int       `json:"-"`
-	Provider   string    `json:"-"`
-	UpdatedAt  time.Time `json:"-"`
+	CatalogID int64     `json:"-"`
+	Episode   string    `json:"-"`
+	Progress  int       `json:"-"`
+	Provider  string    `json:"-"`
+	UpdatedAt time.Time `json:"-"`
 }
 
 type WatchProgress struct {

@@ -1,0 +1,29 @@
+{
+  "skill_name": "idea-refine",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "I have a rough idea for a habit tracker, help me refine it",
+        "top_k": 3
+      },
+      {
+        "prompt": "Stress-test my plan for the new onboarding flow",
+        "top_k": 3
+      },
+      {
+        "prompt": "Ideate on ways to improve developer retention in the product",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Fix the failing CI pipeline",
+        "owner": "ci-cd-and-automation"
+      },
+      {
+        "prompt": "Audit the upload endpoint for vulnerabilities",
+        "owner": "security-and-hardening"
+      }
+    ]
+  }
+}

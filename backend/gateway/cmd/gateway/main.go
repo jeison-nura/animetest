@@ -51,48 +51,26 @@ func main() {
 		os.Exit(1)
 	}
 	verifier := authmw.NewVerifier(keyStore)
-	limiter := middleware.NewRateLimiter(cfg.RateLimitRPM)
-
-	mux := http.NewServeMux()
-
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		w.Write([]byte("ok"))
-	})
-
-	mux.Handle("/auth/", authProxy)
+	limiter := middleware.NewRateLimiter(cfg.RateLimitPerSecond, cfg.RateLimitBurst)
 
 	protected := verifier.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
+		case r.URL.Path == "/me/profile" && r.Method == http.MethodGet:
+			authmw.Profile(w, r)
 		case strings.HasPrefix(r.URL.Path, "/catalog/"):
 			catalogProxy.ServeHTTP(w, r)
 		case strings.HasPrefix(r.URL.Path, "/sources/"),
 			strings.HasPrefix(r.URL.Path, "/provider"),
-			strings.HasPrefix(r.URL.Path, "/uploads"):
+			strings.HasPrefix(r.URL.Path, "/uploads"),
+			strings.HasPrefix(r.URL.Path, "/admin/"):
 			contentProxy.ServeHTTP(w, r)
 		default:
 			activityProxy.ServeHTTP(w, r)
 		}
 	}))
-	mux.Handle("/me/", protected)
-	mux.Handle("/catalog/", protected)
-	mux.Handle("/sources/", protected)
-	mux.Handle("/provider", protected)
-	mux.Handle("/provider/", protected)
-	mux.Handle("/uploads", protected)
-	mux.Handle("/uploads/", protected)
+	mux := newRouter(authmw.StripIdentityHeaders(authProxy), authmw.StripIdentityHeaders(catalogProxy), protected)
 
-	handler := middleware.Recover(logger,
-		middleware.Logging(logger,
-			middleware.RateLimit(limiter,
-				middleware.BodyLimit(int64(cfg.BodyLimitMB)*1024*1024,
-					middleware.CORS(cfg.AllowedOrigin,
-						middleware.StripTrailingSlash(mux),
-					),
-				),
-			),
-		),
-	)
+	handler := wrap(logger, limiter, cfg, mux)
 
 	server := &http.Server{
 		Addr:         ":" + cfg.Port,
@@ -121,10 +99,39 @@ func main() {
 	logger.Info("gateway stopped")
 }
 
-func writeNotDeployed(w http.ResponseWriter, service string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(http.StatusServiceUnavailable)
-	w.Write([]byte(`{"error":{"code":"not_deployed","message":"` + service + ` is not deployed yet"}}`))
+// wrap applies the edge middleware. CORS sits outside the rate limit so the
+// browser can read a 429.
+func wrap(logger *slog.Logger, limiter *middleware.RateLimiter, cfg config.Config, next http.Handler) http.Handler {
+	return middleware.Recover(logger,
+		middleware.Logging(logger,
+			middleware.CORS(cfg.AllowedOrigin,
+				middleware.RateLimit(limiter, cfg.TrustedProxies,
+					middleware.BodyLimit(int64(cfg.BodyLimitMB)*1024*1024,
+						middleware.StripTrailingSlash(next),
+					),
+				),
+			),
+		),
+	)
 }
 
-var _ = writeNotDeployed
+func newRouter(auth, catalog, protected http.Handler) *http.ServeMux {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte("ok"))
+	})
+	mux.Handle("/auth/", auth)
+	mux.Handle("/me/", protected)
+	// Visitors browse the catalog without an account; any other method needs a token.
+	mux.Handle("GET /catalog/", catalog)
+	mux.Handle("/catalog/", protected)
+	mux.Handle("/sources/", protected)
+	mux.Handle("/provider", protected)
+	mux.Handle("/provider/", protected)
+	mux.Handle("/providers", protected)
+	mux.Handle("/uploads", protected)
+	mux.Handle("/uploads/", protected)
+	mux.Handle("/admin/", protected)
+	return mux
+}

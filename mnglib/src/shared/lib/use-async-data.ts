@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type AsyncData<TData> = {
   data: TData | null;
@@ -9,16 +9,23 @@ type AsyncData<TData> = {
   refetch: () => void;
 };
 
+type Result<TData> = {
+  fetcher: (() => Promise<TData>) | null;
+  reloadToken: number;
+  data: TData | null;
+  error: Error | null;
+};
+
 export function useAsyncData<TData>(
   fetcher: () => Promise<TData>
 ): AsyncData<TData> {
-  const [data, setData] = useState<TData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
+  const [result, setResult] = useState<Result<TData>>({
+    fetcher: null,
+    reloadToken: -1,
+    data: null,
+    error: null,
+  });
   const [reloadToken, setReloadToken] = useState(0);
-
-  const fetcherRef = useRef(fetcher);
-  fetcherRef.current = fetcher;
 
   const refetch = useCallback(() => {
     setReloadToken((token) => token + 1);
@@ -26,32 +33,33 @@ export function useAsyncData<TData>(
 
   useEffect(() => {
     let isCancelled = false;
-
-    setIsLoading(true);
-    setError(null);
-
-    fetcherRef
-      .current()
+    fetcher()
       .then((result) => {
         if (!isCancelled) {
-          setData(result);
+          setResult({ fetcher, reloadToken, data: result, error: null });
         }
       })
       .catch((cause: unknown) => {
         if (!isCancelled) {
-          setError(cause instanceof Error ? cause : new Error(String(cause)));
-        }
-      })
-      .finally(() => {
-        if (!isCancelled) {
-          setIsLoading(false);
+          setResult({
+            fetcher,
+            reloadToken,
+            data: null,
+            error: cause instanceof Error ? cause : new Error(String(cause)),
+          });
         }
       });
 
     return () => {
       isCancelled = true;
     };
-  }, [reloadToken]);
+  }, [fetcher, reloadToken]);
 
-  return { data, isLoading, error, refetch };
+  const isLoading = result.fetcher !== fetcher || result.reloadToken !== reloadToken;
+  return {
+    data: result.data,
+    isLoading,
+    error: isLoading ? null : result.error,
+    refetch,
+  };
 }

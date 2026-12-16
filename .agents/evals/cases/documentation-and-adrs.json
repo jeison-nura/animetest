@@ -1,0 +1,29 @@
+{
+  "skill_name": "documentation-and-adrs",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "Write an ADR for choosing Postgres over MongoDB",
+        "top_k": 3
+      },
+      {
+        "prompt": "Document the architecture decision behind the queue design",
+        "top_k": 3
+      },
+      {
+        "prompt": "Update the documentation for the new setup flow and record why it changed",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Find the root cause of the memory leak in the worker",
+        "owner": "debugging-and-error-recovery"
+      },
+      {
+        "prompt": "Harden the login endpoint against brute force attacks",
+        "owner": "security-and-hardening"
+      }
+    ]
+  }
+}

@@ -1,3 +1,9 @@
+import Link from "next/link";
+
+import { ApiError } from "@shared/api";
+
+import { Button } from "./button";
+
 function PageLoader() {
   return (
     <div
@@ -11,10 +17,22 @@ function PageLoader() {
 }
 
 type AsyncErrorProps = {
+  error?: Error | null;
   onRetry?: () => void;
 };
 
-function AsyncError({ onRetry }: AsyncErrorProps) {
+function AsyncError({ error, onRetry }: AsyncErrorProps) {
+  if (error instanceof ApiError && error.status === 401) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
+        <p className="text-sm text-ink-muted">Sign in to see this.</p>
+        <Button asChild>
+          <Link href="/login">Sign in</Link>
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
       <p className="text-sm text-ink-muted">

@@ -1,0 +1,29 @@
+{
+  "skill_name": "test-driven-development",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "Write a failing test for this bug before fixing it",
+        "top_k": 3
+      },
+      {
+        "prompt": "Implement the streak calculator using red-green-refactor",
+        "top_k": 3
+      },
+      {
+        "prompt": "What tests should cover this new parsing logic before I write it?",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Update the architecture diagram in the docs",
+        "owner": "documentation-and-adrs"
+      },
+      {
+        "prompt": "Which skill should handle this request?",
+        "owner": "using-agent-skills"
+      }
+    ]
+  }
+}

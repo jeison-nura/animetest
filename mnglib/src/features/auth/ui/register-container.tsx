@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -25,17 +24,7 @@ function RegisterContainer() {
     }
   }
 
-  return (
-    <div className="flex flex-col items-center gap-4">
-      <RegisterForm onSubmit={handleSubmit} error={error} />
-      <p className="text-sm text-muted-foreground">
-        Already have an account?{" "}
-        <Link href="/login" className="font-medium text-primary hover:underline">
-          Sign in
-        </Link>
-      </p>
-    </div>
-  );
+  return <RegisterForm onSubmit={handleSubmit} error={error} />;
 }
 
 export { RegisterContainer };

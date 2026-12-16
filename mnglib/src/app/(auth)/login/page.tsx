@@ -6,6 +6,11 @@ export const metadata: Metadata = {
   title: "Login",
 };
 
-export default function LoginPage() {
-  return <LoginContainer />;
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ registered?: string }>;
+}) {
+  const { registered } = await searchParams;
+  return <LoginContainer registered={registered === "1"} />;
 }

@@ -2,11 +2,9 @@
 pub enum CatalogError {
     NotFound,
     InvalidInput(String),
-    Persistence(sqlx::Error),
-}
-
-impl From<sqlx::Error> for CatalogError {
-    fn from(value: sqlx::Error) -> Self {
-        Self::Persistence(value)
-    }
+    Persistence(String),
+    Forbidden,
+    Conflict(String),
+    /// A dependency needed to decide is down.
+    Unavailable(String),
 }

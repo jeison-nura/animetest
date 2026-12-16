@@ -37,8 +37,9 @@ const (
 )
 
 type Source struct {
-	ID          int64        `json:"-"`
+	ID          int64        `json:"id"`
 	ProviderID  string       `json:"providerId"`
+	OwnerID     *string      `json:"-"`
 	EntryID     int64        `json:"entryId"`
 	Kind        SourceKind   `json:"kind"`
 	Number      float64      `json:"number"`
@@ -49,4 +50,7 @@ type Source struct {
 	ExternalURL string       `json:"-"`
 	Status      SourceStatus `json:"status"`
 	CreatedAt   time.Time    `json:"-"`
+
+	ReviewStatus ReviewStatus `json:"reviewStatus,omitempty"`
+	ProviderName string       `json:"providerName,omitempty"`
 }

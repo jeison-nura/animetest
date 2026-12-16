@@ -1,0 +1,28 @@
+{
+  "skill_name": "shipping-and-launch",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "Run the pre-launch checklist before we go live tomorrow",
+        "top_k": 3
+      },
+      {
+        "prompt": "What needs to be in place before shipping this to production?",
+        "top_k": 3
+      },
+      {
+        "prompt": "Prepare the rollback plan for Friday's deploy",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Refine my rough product idea into something concrete",
+        "owner": "idea-refine"
+      },
+      {
+        "prompt": "Why is this function so slow on large inputs?"
+      }
+    ]
+  }
+}

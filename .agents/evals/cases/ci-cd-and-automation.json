@@ -1,0 +1,29 @@
+{
+  "skill_name": "ci-cd-and-automation",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "Set up a GitHub Actions pipeline that runs the tests on every pull request",
+        "top_k": 3
+      },
+      {
+        "prompt": "Add a deploy stage to the pipeline with a manual approval gate",
+        "top_k": 3
+      },
+      {
+        "prompt": "Automate the quality gates so nothing merges without passing checks",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Refactor this function so it is easier to read",
+        "owner": "code-simplification"
+      },
+      {
+        "prompt": "Add structured logging to the checkout service",
+        "owner": "observability-and-instrumentation"
+      }
+    ]
+  }
+}

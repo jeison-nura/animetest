@@ -3,7 +3,9 @@ package middleware
 import (
 	"encoding/json"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -86,10 +88,12 @@ func BodyLimit(maxBytes int64, next http.Handler) http.Handler {
 	})
 }
 
-type rateLimiter struct {
-	mu       sync.Mutex
-	visitors map[string]*visitor
-	limit    int
+type RateLimiter struct {
+	mu        sync.Mutex
+	visitors  map[string]*visitor
+	perSecond int // refill rate
+	burst     int // bucket capacity
+	now       func() time.Time
 }
 
 type visitor struct {
@@ -97,16 +101,20 @@ type visitor struct {
 	lastRef time.Time
 }
 
-func NewRateLimiter(requestsPerMinute int) *rateLimiter {
-	rl := &rateLimiter{
-		visitors: make(map[string]*visitor),
-		limit:    requestsPerMinute,
+// NewRateLimiter is a token bucket per key: up to burst requests at once,
+// refilled at perSecond.
+func NewRateLimiter(perSecond, burst int) *RateLimiter {
+	rl := &RateLimiter{
+		visitors:  make(map[string]*visitor),
+		perSecond: perSecond,
+		burst:     burst,
+		now:       time.Now,
 	}
 	go rl.cleanup()
 	return rl
 }
 
-func (rl *rateLimiter) cleanup() {
+func (rl *RateLimiter) cleanup() {
 	ticker := time.NewTicker(time.Minute)
 	for range ticker.C {
 		rl.mu.Lock()
@@ -120,23 +128,19 @@ func (rl *rateLimiter) cleanup() {
 	}
 }
 
-func (rl *rateLimiter) allow(key string) bool {
+func (rl *RateLimiter) allow(key string) bool {
 	rl.mu.Lock()
 	defer rl.mu.Unlock()
 
 	v, exists := rl.visitors[key]
 	if !exists {
-		rl.visitors[key] = &visitor{tokens: float64(rl.limit) - 1, lastRef: time.Now()}
+		rl.visitors[key] = &visitor{tokens: float64(rl.burst) - 1, lastRef: rl.now()}
 		return true
 	}
 
-	elapsed := time.Since(v.lastRef)
-	refill := elapsed.Minutes() * float64(rl.limit)
-	v.tokens += refill
-	if v.tokens > float64(rl.limit) {
-		v.tokens = float64(rl.limit)
-	}
-	v.lastRef = time.Now()
+	now := rl.now()
+	v.tokens = min(v.tokens+now.Sub(v.lastRef).Seconds()*float64(rl.perSecond), float64(rl.burst))
+	v.lastRef = now
 
 	if v.tokens < 1 {
 		return false
@@ -145,12 +149,28 @@ func (rl *rateLimiter) allow(key string) bool {
 	return true
 }
 
-func RateLimit(rl *rateLimiter, next http.Handler) http.Handler {
+func RateLimit(rl *RateLimiter, trustedProxies []string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := r.RemoteAddr
-		if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
-			key = strings.Split(forwarded, ",")[0]
+		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			if peer, err := netip.ParseAddr(host); err == nil {
+				key = peer.Unmap().String()
+				if isTrustedProxy(peer, trustedProxies) {
+					// The nearest hop is the last address. Earlier values may be
+					// supplied by the client when a proxy appends to the header.
+					values := r.Header.Values("X-Forwarded-For")
+					if len(values) > 0 {
+						parts := strings.Split(values[len(values)-1], ",")
+						if forwarded, err := netip.ParseAddr(strings.TrimSpace(parts[len(parts)-1])); err == nil {
+							key = forwarded.Unmap().String()
+						}
+					}
+				}
+			}
 		}
+
+		// Upstreams trust this header, so it replaces whatever the client sent.
+		r.Header.Set("X-Client-IP", key)
 
 		if !rl.allow(key) {
 			w.Header().Set("Retry-After", "60")
@@ -159,4 +179,13 @@ func RateLimit(rl *rateLimiter, next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func isTrustedProxy(peer netip.Addr, trusted []string) bool {
+	for _, tp := range trusted {
+		if proxy, err := netip.ParseAddr(strings.TrimSpace(tp)); err == nil && peer.Unmap() == proxy.Unmap() {
+			return true
+		}
+	}
+	return false
 }

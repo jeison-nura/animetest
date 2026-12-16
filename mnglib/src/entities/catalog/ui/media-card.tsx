@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { CheckIcon, PlayIcon, PlusIcon, StarIcon } from "lucide-react";
+import { PlayIcon, StarIcon } from "lucide-react";
 
 import { getInitials } from "@/shared/lib/get-initials";
 
@@ -11,17 +11,18 @@ import type { CatalogEntry } from "../model/types";
 type MediaCardProps = {
   entry: CatalogEntry;
   statusBadge?: ReactNode;
+  /** Control over the cover, such as saving to a list. */
+  action?: ReactNode;
 };
 
-function MediaCard({ entry, statusBadge }: MediaCardProps) {
+function MediaCard({ entry, statusBadge, action }: MediaCardProps) {
   const [hovered, setHovered] = useState(false);
-  const [bookmarked, setBookmarked] = useState(false);
   const isManga = "chapters" in entry;
   const playHref = isManga ? `/read/${entry.id}` : `/watch/${entry.id}`;
 
   return (
     <article
-      className="w-40 shrink-0 cursor-pointer"
+      className="group w-40 shrink-0 cursor-pointer"
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
     >
@@ -92,24 +93,7 @@ function MediaCard({ entry, statusBadge }: MediaCardProps) {
           {statusBadge}
         </div>
 
-        <button
-          type="button"
-          aria-label={
-            bookmarked
-              ? `Remove ${entry.title} from My List`
-              : `Add ${entry.title} to My List`
-          }
-          aria-pressed={bookmarked}
-          className="absolute right-2 top-2 flex size-7 items-center justify-center rounded-full bg-black/65 transition-opacity duration-200"
-          style={{ opacity: hovered || bookmarked ? 1 : 0 }}
-          onClick={() => setBookmarked((prev) => !prev)}
-        >
-          {bookmarked ? (
-            <CheckIcon size={12} className="text-brand-light" />
-          ) : (
-            <PlusIcon size={12} className="text-white" />
-          )}
-        </button>
+        {action && <div className="absolute right-2 top-2">{action}</div>}
       </div>
 
       <Link

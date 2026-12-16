@@ -1,16 +1,18 @@
-mod adapters;
 mod app;
 mod config;
 mod domain;
+mod infrastructure;
 
 use std::sync::Arc;
 
+use sea_orm::SqlxPostgresConnector;
 use sqlx::postgres::PgPoolOptions;
 
-use crate::adapters::http::{router, AppState};
-use crate::adapters::postgres::PostgresCatalogRepo;
-use crate::app::CatalogService;
 use crate::config::Config;
+use crate::infrastructure::auth_roles::AuthRoles;
+use crate::infrastructure::http::{router, AppState};
+use crate::infrastructure::nats::consume;
+use crate::infrastructure::postgres::PostgresCatalogRepo;
 
 #[tokio::main]
 async fn main() {
@@ -22,7 +24,9 @@ async fn main() {
         .init();
 
     let config = Config::from_env();
-    config.validate().expect("invalid config");
+    if let Err(config::ConfigError(message)) = config.validate() {
+        panic!("invalid config: {message}");
+    }
 
     let pool = PgPoolOptions::new()
         .max_connections(10)
@@ -36,9 +40,20 @@ async fn main() {
         .await
         .expect("migrations failed");
 
+    // SeaORM runs on the pool the migrations used.
+    let db = SqlxPostgresConnector::from_sqlx_postgres_pool(pool);
+
+    let repository = Arc::new(PostgresCatalogRepo::new(db));
+    let roles = AuthRoles::new(&config.auth_service_url, &config.service_role_token)
+        .expect("http client failed");
     let state = AppState {
-        service: CatalogService::new(Arc::new(PostgresCatalogRepo::new(pool))),
+        repository: repository.clone(),
+        store: repository.clone(),
+        availability: repository.clone(),
+        roles: Arc::new(roles),
     };
+
+    tokio::spawn(consume(config.nats_url.clone(), repository));
 
     let address = format!("0.0.0.0:{}", config.port);
     tracing::info!("catalog listening on {address}");

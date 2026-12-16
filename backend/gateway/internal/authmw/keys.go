@@ -33,6 +33,11 @@ type KeyStore struct {
 	authURL      string
 	refreshEvery time.Duration
 	logger       *slog.Logger
+	retryBase    time.Duration // first wait after a failed initial load
+
+	// demand serialises the reloads triggered by unknown key IDs.
+	demand     sync.Mutex
+	lastDemand time.Time
 
 	mu     sync.RWMutex
 	client *http.Client
@@ -44,14 +49,28 @@ func NewKeyStore(authURL string, refreshEvery time.Duration, logger *slog.Logger
 		authURL:      authURL,
 		refreshEvery: refreshEvery,
 		logger:       logger,
+		retryBase:    time.Second,
 		client:       &http.Client{Timeout: 5 * time.Second},
 		keys:         make(map[string]*rsa.PublicKey),
 	}
 }
 
+// demandEvery caps how often an unknown key ID can make the gateway call Auth.
+const demandEvery = 30 * time.Second
+
 func (k *KeyStore) Run(ctx context.Context) {
-	if err := k.refresh(ctx); err != nil {
-		k.logger.Error("initial JWKS fetch failed", "error", err)
+	// Auth may still be starting: retry quickly instead of waiting a full period.
+	for wait := k.retryBase; ; wait = min(wait*2, demandEvery) {
+		err := k.refresh(ctx)
+		if err == nil {
+			break
+		}
+		k.logger.Error("initial JWKS fetch failed", "error", err, "retryIn", wait.String())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
 	}
 
 	ticker := time.NewTicker(k.refreshEvery)
@@ -121,6 +140,27 @@ func (k *KeyStore) get(kid string) (*rsa.PublicKey, bool) {
 	return key, ok
 }
 
+// lookup also reloads the keys for an unknown ID, which is how a rotation shows up.
+func (k *KeyStore) lookup(ctx context.Context, kid string) (*rsa.PublicKey, bool) {
+	if key, ok := k.get(kid); ok {
+		return key, true
+	}
+	k.demand.Lock()
+	defer k.demand.Unlock()
+	if key, ok := k.get(kid); ok { // loaded while waiting
+		return key, true
+	}
+	if time.Since(k.lastDemand) < demandEvery {
+		return nil, false
+	}
+	k.lastDemand = time.Now()
+	// Not tied to the request: a client that leaves must not waste the attempt.
+	if err := k.refresh(context.WithoutCancel(ctx)); err != nil {
+		k.logger.Warn("JWKS reload failed", "error", err)
+	}
+	return k.get(kid)
+}
+
 func (j jwk) publicKey() (*rsa.PublicKey, error) {
 	nBytes, err := base64.RawURLEncoding.DecodeString(j.N)
 	if err != nil {
@@ -164,7 +204,7 @@ func (v *Verifier) Middleware(next http.Handler) http.Handler {
 			if kid == "" {
 				return nil, fmt.Errorf("token without kid")
 			}
-			key, ok := v.store.get(kid)
+			key, ok := v.store.lookup(r.Context(), kid)
 			if !ok {
 				return nil, fmt.Errorf("unknown kid %q", kid)
 			}
@@ -196,6 +236,7 @@ func (v *Verifier) Middleware(next http.Handler) http.Handler {
 		ctx = context.WithValue(ctx, identityContextKey{}, identity)
 
 		r = r.Clone(ctx)
+		stripIdentityHeaders(r.Header)
 		r.Header.Set("X-User-Id", identity.UserID)
 		if identity.Email != "" {
 			r.Header.Set("X-User-Email", identity.Email)
@@ -203,6 +244,24 @@ func (v *Verifier) Middleware(next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+// StripIdentityHeaders removes caller-declared identity from unauthenticated
+// routes before forwarding them to Auth.
+func StripIdentityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.Clone(r.Context())
+		stripIdentityHeaders(r.Header)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func stripIdentityHeaders(header http.Header) {
+	for name := range header {
+		if strings.HasPrefix(strings.ToLower(name), "x-user-") {
+			delete(header, name)
+		}
+	}
 }
 
 func FromContext(ctx context.Context) (Identity, bool) {

@@ -1,0 +1,29 @@
+{
+  "skill_name": "debugging-and-error-recovery",
+  "trigger": {
+    "positive": [
+      {
+        "prompt": "The app crashes with a TypeError when I click save, help me find the root cause",
+        "top_k": 3
+      },
+      {
+        "prompt": "The API is throwing intermittent 500 errors in production, help me find the root cause",
+        "top_k": 3
+      },
+      {
+        "prompt": "This test passed yesterday and fails today, figure out what broke",
+        "top_k": 3
+      }
+    ],
+    "negative": [
+      {
+        "prompt": "Write the API documentation for the orders service",
+        "owner": "documentation-and-adrs"
+      },
+      {
+        "prompt": "Simplify this working function for readability",
+        "owner": "code-simplification"
+      }
+    ]
+  }
+}

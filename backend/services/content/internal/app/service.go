@@ -1,11 +1,11 @@
 package app
 
 import (
-	"strings"
 	"context"
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"mnglib/content/internal/domain"
@@ -13,43 +13,6 @@ import (
 
 // ── Puertos (interfaces que los adaptadores implementan) ──────────────
 
-type SourceRepo interface {
-	Insert(ctx context.Context, source *domain.Source) error
-	GetByID(ctx context.Context, id int64) (*domain.Source, error)
-	ListByEntry(ctx context.Context, entryID int64, kind domain.SourceKind, number float64) ([]*domain.Source, error)
-	SetStatus(ctx context.Context, id int64, status domain.SourceStatus) error
-	SetReadyWithPlaylist(ctx context.Context, id int64, playlistKey string) error
-	ListReadyPages(ctx context.Context, sourceID int64) ([]PageInfo, error)
-	InsertPages(ctx context.Context, sourceID int64, pages []PageInfo) error
-}
-
-type PageInfo struct {
-	PageNumber int
-	ImageKey   string
-	Width      int
-	Height     int
-}
-
-type ProviderRepo interface {
-	GetBySlug(ctx context.Context, slug string) (*domain.Provider, error)
-	Create(ctx context.Context, provider *domain.Provider) error
-}
-
-type JobRepo interface {
-	Insert(ctx context.Context, job *domain.UploadJob) error
-	GetByID(ctx context.Context, id string) (*domain.UploadJob, error)
-	SetState(ctx context.Context, id, state string, progress int, errMsg string) error
-}
-
-type ObjectStore interface {
-	PresignGet(ctx context.Context, key string, ttl time.Duration) (string, error)
-	PresignPut(ctx context.Context, key string, ttl time.Duration) (string, error)
-	Download(ctx context.Context, key, destPath string) error
-	Upload(ctx context.Context, key, srcPath string) error
-}
-
-// SupportedStorageProviders is the single source of truth for the factory
-// and config validation. Add a new provider here when its adapter exists.
 var SupportedStorageProviders = []string{"s3", "minio", "gcs"}
 
 // IsSupportedStorageProvider reports whether the given provider has an adapter.
@@ -63,31 +26,12 @@ func IsSupportedStorageProvider(provider string) bool {
 	return false
 }
 
-type EventPublisher interface {
-	PublishTranscodeRequested(ctx context.Context, jobID string, sourceID int64, bucket, key string) error
-	PublishTranscodeProgress(ctx context.Context, jobID string, sourceID int64, pct int) error
-	PublishTranscodeCompleted(ctx context.Context, jobID string, sourceID int64) error
-	PublishTranscodeFailed(ctx context.Context, jobID string, sourceID int64, message string) error
-	PublishSourceReady(ctx context.Context, sourceID int64) error
-}
-
-// ── Configuración ─────────────────────────────────────────────────────
-
-type Config struct {
-	MediaBucket    string
-	PresignTTL     time.Duration
-	InternalSlug   string
-	ExternalDomain string
-}
-
-// ── Casos de uso ──────────────────────────────────────────────────────
-
 type Service struct {
 	sources   SourceRepo
 	providers ProviderRepo
 	jobs      JobRepo
 	storage   ObjectStore
-	events    EventPublisher
+	roles     RoleAuthorizer
 	cfg       Config
 	logger    *slog.Logger
 	now       func() time.Time
@@ -98,7 +42,7 @@ func NewService(
 	providers ProviderRepo,
 	jobs JobRepo,
 	storage ObjectStore,
-	events EventPublisher,
+	roles RoleAuthorizer,
 	cfg Config,
 	logger *slog.Logger,
 ) *Service {
@@ -107,92 +51,61 @@ func NewService(
 		providers: providers,
 		jobs:      jobs,
 		storage:   storage,
-		events:    events,
+		roles:     roles,
 		cfg:       cfg,
 		logger:    logger,
 		now:       time.Now,
 	}
 }
 
-// ListSourcesByEntry devuelve las fuentes disponibles para el selector.
+// ListSourcesByEntry returns what viewers may choose from, ordered by provider name.
 func (s *Service) ListSourcesByEntry(ctx context.Context, entryID int64, kind domain.SourceKind, number float64) ([]*domain.Source, error) {
-	return s.sources.ListByEntry(ctx, entryID, kind, number)
-}
-
-// GetStreamHandle firma la URL del HLS master playlist de un source listo.
-func (s *Service) GetStreamHandle(ctx context.Context, sourceID int64) (*StreamHandle, error) {
-	source, err := s.sources.GetByID(ctx, sourceID)
+	found, err := s.sources.ListByEntry(ctx, entryID, kind, number)
 	if err != nil {
 		return nil, err
 	}
-	if source.Status != domain.StatusReady {
-		return nil, domain.ErrSourceNotReady
-	}
-	if source.Format != domain.FormatHLS && source.Format != domain.FormatMP4 {
-		return nil, domain.ErrSourceNotReady
-	}
-
-	key := playlistKeyFor(source.ID, source.Format)
-	url, err := s.storage.PresignGet(ctx, key, s.cfg.PresignTTL)
-	if err != nil {
-		return nil, err
-	}
-
-	return &StreamHandle{
-		SourceID:  source.ID,
-		Format:    string(source.Format),
-		URL:       url,
-		ExpiresAt: s.now().Add(s.cfg.PresignTTL),
-	}, nil
-}
-
-// GetSignedPages devuelve las URLs firmadas de las páginas de un capítulo.
-func (s *Service) GetSignedPages(ctx context.Context, sourceID int64) ([]SignedPage, error) {
-	source, err := s.sources.GetByID(ctx, sourceID)
-	if err != nil {
-		return nil, err
-	}
-	if source.Status != domain.StatusReady {
-		return nil, domain.ErrSourceNotReady
-	}
-	if source.Format != domain.FormatImages {
-		return nil, domain.ErrSourceNotReady
-	}
-
-	pages, err := s.sources.ListReadyPages(ctx, source.ID)
-	if err != nil {
-		return nil, err
-	}
-
-	signed := make([]SignedPage, 0, len(pages))
-	for _, page := range pages {
-		url, err := s.storage.PresignGet(ctx, page.ImageKey, s.cfg.PresignTTL)
-		if err != nil {
-			return nil, err
+	visible := make([]*domain.Source, 0, len(found))
+	for _, source := range found {
+		if source.Visible() {
+			visible = append(visible, source)
 		}
-		signed = append(signed, SignedPage{
-			Number: page.PageNumber,
-			URL:    url,
-			Width:  page.Width,
-			Height: page.Height,
-		})
 	}
+	return visible, nil
+}
 
-	return signed, nil
+// Ownership protects publisher writes, not viewer grants.
+func (s *Service) isSourceOwner(ctx context.Context, source *domain.Source, userID string) bool {
+	if userID == "" {
+		return false
+	}
+	provider, err := s.providers.GetBySlug(ctx, source.ProviderID)
+	if err != nil {
+		return false
+	}
+	return provider != nil && provider.OwnerID != nil && *provider.OwnerID == userID
 }
 
 // RegisterSource registra una fuente de un proveedor (scan/external).
-func (s *Service) RegisterSource(ctx context.Context, req RegisterSourceRequest) (*domain.Source, error) {
-	if _, err := s.providers.GetBySlug(ctx, req.ProviderSlug); err != nil {
+// userID es el ID del usuario autenticado que la crea.
+func (s *Service) RegisterSource(ctx context.Context, userID string, req RegisterSourceRequest) (*domain.Source, error) {
+	if err := s.requirePublisher(ctx, userID); err != nil {
+		return nil, err
+	}
+	provider, err := s.providers.GetBySlug(ctx, req.ProviderSlug)
+	if err != nil {
 		if errors.Is(err, domain.ErrProviderNotFound) {
 			return nil, domain.ErrProviderNotFound
 		}
 		s.logger.Error("provider lookup failed", "slug", req.ProviderSlug, "error", err)
 		return nil, fmt.Errorf("provider lookup: %w", err)
 	}
+	if provider == nil || provider.OwnerID == nil || *provider.OwnerID != userID {
+		return nil, domain.ErrNotFound
+	}
 
 	source := &domain.Source{
 		ProviderID:  req.ProviderSlug,
+		OwnerID:     &userID,
 		EntryID:     req.EntryID,
 		Kind:        req.Kind,
 		Number:      req.Number,
@@ -212,13 +125,23 @@ func (s *Service) RegisterSource(ctx context.Context, req RegisterSourceRequest)
 }
 
 // StartUpload crea el job de upload para un source interno y firma la URL de subida.
-func (s *Service) StartUpload(ctx context.Context, req StartUploadRequest) (*UploadHandle, error) {
+func (s *Service) StartUpload(ctx context.Context, userID string, req StartUploadRequest) (*UploadHandle, error) {
+	if err := s.requirePublisher(ctx, userID); err != nil {
+		return nil, err
+	}
 	source, err := s.sources.GetByID(ctx, req.SourceID)
 	if err != nil {
 		return nil, err
 	}
+	if source == nil || !s.isSourceOwner(ctx, source, userID) {
+		return nil, domain.ErrNotFound
+	}
 	if source.Status != domain.StatusProcessing {
-		return nil, fmt.Errorf("source %d is not in processing state", source.ID)
+		return nil, domain.ErrInvalidTransition
+	}
+
+	if !acceptsUpload(source.Format, req.Filename) {
+		return nil, fmt.Errorf("%w: chapters take a .zip or .cbz, videos a video file", domain.ErrInvalidUpload)
 	}
 
 	key := uploadKeyFor(source.ID, req.Filename)
@@ -245,8 +168,12 @@ func (s *Service) StartUpload(ctx context.Context, req StartUploadRequest) (*Upl
 	}, nil
 }
 
-// CompleteUpload marca el upload recibido y publica el pedido de transcode.
-func (s *Service) CompleteUpload(ctx context.Context, jobID string) (*domain.UploadJob, error) {
+// CompleteUpload marca el upload recibido y deja pedido el transcode.
+// Requiere que el usuario sea dueño del source asociado al job.
+func (s *Service) CompleteUpload(ctx context.Context, userID string, jobID string) (*domain.UploadJob, error) {
+	if err := s.requirePublisher(ctx, userID); err != nil {
+		return nil, err
+	}
 	job, err := s.jobs.GetByID(ctx, jobID)
 	if err != nil {
 		return nil, err
@@ -256,12 +183,34 @@ func (s *Service) CompleteUpload(ctx context.Context, jobID string) (*domain.Upl
 	if err != nil {
 		return nil, err
 	}
-
-	if err := s.jobs.SetState(ctx, job.ID, "uploaded", 0, ""); err != nil {
-		return nil, err
+	if !s.isSourceOwner(ctx, source, userID) {
+		return nil, domain.ErrNotFound
 	}
 
-	if err := s.events.PublishTranscodeRequested(ctx, job.ID, source.ID, s.cfg.MediaBucket, job.ObjectKey); err != nil {
+	// Si el job ya está en estado final, no volver a publicar (idempotencia)
+	if job.State == "uploaded" || job.State == "transcoding" || job.State == "uploading" || job.State == "completed" || job.State == "failed" {
+		return job, nil
+	}
+
+	// A second upload finishing later would replace media that was already reviewed.
+	if source.Status != domain.StatusProcessing {
+		return nil, domain.ErrInvalidTransition
+	}
+
+	// The presigned PUT cannot cap the size, so check before queueing.
+	// shortcut: uploads never completed stay in the bucket; add a lifecycle rule on uploads/ before opening to publishers.
+	size, err := s.storage.Size(ctx, job.ObjectKey)
+	if err != nil {
+		return nil, err
+	}
+	if size > s.cfg.MaxUploadBytes {
+		if err := s.storage.Delete(ctx, job.ObjectKey); err != nil {
+			s.logger.Error("delete oversized upload failed", "key", job.ObjectKey, "error", err)
+		}
+		return nil, fmt.Errorf("%w: file exceeds %d bytes", domain.ErrInvalidUpload, s.cfg.MaxUploadBytes)
+	}
+
+	if err := s.jobs.QueueTranscode(ctx, job.ID, s.cfg.MediaBucket); err != nil {
 		return nil, err
 	}
 
@@ -284,8 +233,25 @@ func (s *Service) HandleTranscodeProgress(ctx context.Context, jobID string, sou
 }
 
 // GetJob devuelve el estado de un upload job.
-func (s *Service) GetJob(ctx context.Context, jobID string) (*domain.UploadJob, error) {
-	return s.jobs.GetByID(ctx, jobID)
+// Requiere que el usuario sea dueño del source asociado al job.
+func (s *Service) GetJob(ctx context.Context, userID string, jobID string) (*domain.UploadJob, error) {
+	if err := s.requirePublisher(ctx, userID); err != nil {
+		return nil, err
+	}
+	job, err := s.jobs.GetByID(ctx, jobID)
+	if err != nil {
+		return nil, err
+	}
+
+	source, err := s.sources.GetByID(ctx, job.SourceID)
+	if err != nil {
+		return nil, err
+	}
+	if !s.isSourceOwner(ctx, source, userID) {
+		return nil, domain.ErrNotFound
+	}
+
+	return job, nil
 }
 
 // HandleTranscodeCompleted marca el source como ready y notifica (worker → content).
@@ -296,21 +262,20 @@ func (s *Service) HandleTranscodeCompleted(ctx context.Context, jobID string, so
 	}
 
 	playlistKey := playlistKeyFor(sourceID, domain.FormatHLS)
-	if err := s.sources.SetReadyWithPlaylist(ctx, sourceID, playlistKey); err != nil {
+	if err := s.sources.MarkReady(ctx, sourceID, playlistKey); err != nil {
 		return err
 	}
 
-	if err := s.jobs.SetState(ctx, job.ID, "completed", 100, ""); err != nil {
-		return err
-	}
-
-	return s.events.PublishSourceReady(ctx, sourceID)
+	return s.jobs.SetState(ctx, job.ID, "completed", 100, "")
 }
 
 func (s *Service) HandleTranscodeFailed(ctx context.Context, jobID string, sourceID int64, message string) error {
 	job, err := s.jobForEvent(ctx, jobID, sourceID)
 	if err != nil {
 		return err
+	}
+	if job.State == "completed" {
+		return nil // a redelivery failed after the media was already published
 	}
 
 	if err := s.sources.SetStatus(ctx, job.SourceID, domain.StatusFailed); err != nil {
@@ -330,17 +295,37 @@ func (s *Service) jobForEvent(ctx context.Context, jobID string, sourceID int64)
 	return job, nil
 }
 
+// HandleChapterProcessed stores the pages and marks the chapter ready (worker → content).
+func (s *Service) HandleChapterProcessed(ctx context.Context, jobID string, sourceID int64, pages []PageInfo) error {
+	job, err := s.jobForEvent(ctx, jobID, sourceID)
+	if err != nil {
+		return err
+	}
+	if err := s.sources.InsertPages(ctx, sourceID, pages); err != nil {
+		return err
+	}
+	if err := s.sources.MarkReady(ctx, sourceID, ""); err != nil {
+		return err
+	}
+	return s.jobs.SetState(ctx, job.ID, "completed", 100, "")
+}
+
 // CreateProvider da de alta un proveedor (publisher onboarding).
-func (s *Service) CreateProvider(ctx context.Context, slug, name string, kind domain.ProviderKind) (*domain.Provider, error) {
+// userID es el ID del usuario autenticado que lo crea y se almacena como OwnerID.
+func (s *Service) CreateProvider(ctx context.Context, userID, slug, name string, kind domain.ProviderKind) (*domain.Provider, error) {
+	if err := s.requirePublisher(ctx, userID); err != nil {
+		return nil, err
+	}
 	if kind == "" {
 		kind = domain.ProviderScan
 	}
 
 	provider := &domain.Provider{
-		Slug:   slug,
-		Name:   name,
-		Kind:   kind,
-		Status: "active",
+		Slug:    slug,
+		Name:    name,
+		Kind:    kind,
+		Status:  "active",
+		OwnerID: &userID,
 	}
 
 	if err := s.providers.Create(ctx, provider); err != nil {
@@ -348,6 +333,20 @@ func (s *Service) CreateProvider(ctx context.Context, slug, name string, kind do
 	}
 
 	return provider, nil
+}
+
+func (s *Service) requirePublisher(ctx context.Context, userID string) error {
+	if userID == "" || s.roles == nil {
+		return domain.ErrNotFound
+	}
+	allowed, err := s.roles.HasRole(ctx, userID, RolePublisher)
+	if err != nil {
+		return fmt.Errorf("verify publisher role: %w", err)
+	}
+	if !allowed {
+		return domain.ErrNotFound
+	}
+	return nil
 }
 
 func (s *Service) initialStatusFor(format domain.SourceFormat) domain.SourceStatus {
@@ -358,55 +357,3 @@ func (s *Service) initialStatusFor(format domain.SourceFormat) domain.SourceStat
 }
 
 // ── DTOs de salida ────────────────────────────────────────────────────
-
-type StreamHandle struct {
-	SourceID  int64     `json:"sourceId"`
-	Format    string    `json:"format"`
-	URL       string    `json:"url"`
-	ExpiresAt time.Time `json:"expiresAt"`
-}
-
-type SignedPage struct {
-	Number int    `json:"number"`
-	URL    string `json:"url"`
-	Width  int    `json:"width"`
-	Height int    `json:"height"`
-}
-
-type RegisterSourceRequest struct {
-	ProviderSlug string              `json:"providerSlug"`
-	EntryID      int64               `json:"entryId"`
-	Kind         domain.SourceKind   `json:"kind"`
-	Number       float64             `json:"number"`
-	Title        string              `json:"title"`
-	Language     string              `json:"language"`
-	Quality      string              `json:"quality"`
-	Format       domain.SourceFormat `json:"format"`
-	ExternalURL  string              `json:"externalUrl,omitempty"`
-}
-
-type StartUploadRequest struct {
-	SourceID int64  `json:"sourceId"`
-	Filename string `json:"filename"`
-}
-
-type UploadHandle struct {
-	JobID     string    `json:"jobId"`
-	SourceID  int64     `json:"sourceId"`
-	UploadURL string    `json:"uploadUrl"`
-	Key       string    `json:"-"`
-	ExpiresAt time.Time `json:"expiresAt"`
-}
-
-// ── Funciones de key layout en el bucket ─────────────────────────────
-
-func uploadKeyFor(sourceID int64, filename string) string {
-	return fmt.Sprintf("uploads/%d/%s", sourceID, filename)
-}
-
-func playlistKeyFor(sourceID int64, format domain.SourceFormat) string {
-	if format == domain.FormatMP4 {
-		return fmt.Sprintf("media/%d/master.mp4", sourceID)
-	}
-	return fmt.Sprintf("media/%d/hls/master.m3u8", sourceID)
-}
